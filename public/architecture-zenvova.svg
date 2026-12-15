@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 460" width="980" height="460" role="img" aria-label="ZENVOVA Printing System Architecture">
+  <rect width="980" height="460" rx="18" fill="#DCE7F6" stroke="#2C3540" stroke-width="3"/>
+  <rect x="0" y="0" width="980" height="58" rx="16" fill="#2C3540"/>
+  <text x="28" y="37" fill="#FFD21F" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="800">ZENVOVA PRINTING — SYSTEM ARCHITECTURE</text>
+  <text x="720" y="36" fill="#DCE7F6" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="600">Secure End-to-End Print Pipeline</text>
+
+  <!-- Node 1: Student -->
+  <rect x="28" y="138" width="165" height="106" rx="12" fill="#FFD21F" stroke="#2C3540" stroke-width="2.5"/>
+  <text x="110" y="176" text-anchor="middle" fill="#2C3540" font-family="Inter, Arial, sans-serif" font-size="16" font-weight="800">Student</text>
+  <text x="110" y="198" text-anchor="middle" fill="#2C3540" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="600">Upload · Page Select</text>
+  <text x="110" y="216" text-anchor="middle" fill="#2C3540" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="600">Pay · 6-Digit OTP · Bill</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="193" y1="191" x2="233" y2="191" stroke="#2C3540" stroke-width="3"/>
+  <polygon points="233,184 247,191 233,198" fill="#2C3540"/>
+
+  <!-- Node 2: React + Vite PWA -->
+  <rect x="248" y="128" width="190" height="126" rx="12" fill="#DCE7F6" stroke="#2C3540" stroke-width="2.5"/>
+  <rect x="248" y="128" width="190" height="32" rx="10" fill="#2C3540"/>
+  <text x="343" y="149" text-anchor="middle" fill="#FFD21F" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="800">React 19 + Vite PWA</text>
+  <text x="343" y="182" text-anchor="middle" fill="#2C3540" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="700">Student &amp; Shopkeeper UI</text>
+  <text x="343" y="202" text-anchor="middle" fill="#2C3540" font-family="Inter, Arial, sans-serif" font-size="11.5">pdf-lib · Bilingual EN / தமிழ்</text>
+  <text x="343" y="222" text-anchor="middle" fill="#2C3540" font-family="Inter, Arial, sans-serif" font-size="11.5">Offline Fallback · Installable</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="438" y1="191" x2="478" y2="191" stroke="#2C3540" stroke-width="3"/>
+  <polygon points="478,184 492,191 478,198" fill="#2C3540"/>
+
+  <!-- Node 3: FastAPI Backend -->
+  <rect x="493" y="114" width="210" height="154" rx="12" fill="#2C3540" stroke="#2C3540" stroke-width="2.5"/>
+  <text x="598" y="146" text-anchor="middle" fill="#FFD21F" font-family="Inter, Arial, sans-serif" font-size="16" font-weight="800">FastAPI Backend</text>
+  <text x="598" y="170" text-anchor="middle" fill="#DCE7F6" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="600">JWT Auth &amp; Role Enforcement</text>
+  <text x="598" y="190" text-anchor="middle" fill="#DCE7F6" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="600">Server-Side Paise &amp; Bulk Pricing</text>
+  <text x="598" y="210" text-anchor="middle" fill="#DCE7F6" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="600">PDF Border, Page Filter, OTP</text>
+  <text x="598" y="230" text-anchor="middle" fill="#DCE7F6" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="600">Idempotent Bills &amp; Analytics</text>
+
+  <!-- Arrow 3 -> 4 (Supabase) -->
+  <line x1="703" y1="191" x2="743" y2="191" stroke="#2C3540" stroke-width="3"/>
+  <polygon points="743,184 757,191 743,198" fill="#2C3540"/>
+
+  <!-- Node 4: Supabase Container -->
+  <rect x="758" y="82" width="194" height="226" rx="14" fill="#DCE7F6" stroke="#2C3540" stroke-width="3"/>
+  <rect x="758" y="82" width="194" height="34" rx="11" fill="#2C3540"/>
+  <text x="855" y="104" text-anchor="middle" fill="#FFD21F" font-family="Inter, Arial, sans-serif" font-size="14" font-weight="800">Supabase Platform</text>
+
+  <rect x="774" y="128" width="162" height="46" rx="8" fill="#FFD21F" stroke="#2C3540" stroke-width="2"/>
+  <text x="855" y="149" text-anchor="middle" fill="#2C3540" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="800">PostgreSQL + Realtime</text>
+  <text x="855" y="165" text-anchor="middle" fill="#2C3540" font-family="Inter, Arial, sans-serif" font-size="11">Orders · Wallets · Bills · Alerts</text>
+
+  <rect x="774" y="186" width="162" height="46" rx="8" fill="#DCE7F6" stroke="#2C3540" stroke-width="2"/>
+  <text x="855" y="207" text-anchor="middle" fill="#2C3540" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="800">Authentication</text>
+  <text x="855" y="223" text-anchor="middle" fill="#2C3540" font-family="Inter, Arial, sans-serif" font-size="11">app_metadata Role Isolation</text>
+
+  <rect x="774" y="244" width="162" height="48" rx="8" fill="#2C3540"/>
+  <text x="855" y="265" text-anchor="middle" fill="#FFD21F" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="800">Private Storage</text>
+  <text x="855" y="281" text-anchor="middle" fill="#DCE7F6" font-family="Inter, Arial, sans-serif" font-size="11">Final Print-Ready PDFs Only</text>
+
+  <!-- Bottom Integrations connected to FastAPI -->
+  <!-- LibreOffice -->
+  <line x1="540" y1="268" x2="540" y2="322" stroke="#2C3540" stroke-width="2.5"/>
+  <polygon points="534,322 540,334 546,322" fill="#2C3540"/>
+  <rect x="248" y="336" width="215" height="92" rx="12" fill="#DCE7F6" stroke="#2C3540" stroke-width="2.5"/>
+  <text x="355" y="366" text-anchor="middle" fill="#2C3540" font-family="Inter, Arial, sans-serif" font-size="14" font-weight="800">LibreOffice Headless</text>
+  <text x="355" y="388" text-anchor="middle" fill="#2C3540" font-family="Inter, Arial, sans-serif" font-size="12">DOCX / PPTX / XLSX → PDF</text>
+  <text x="355" y="408" text-anchor="middle" fill="#2C3540" font-family="Inter, Arial, sans-serif" font-size="11.5">Originals discarded after conversion</text>
+
+  <!-- Razorpay -->
+  <line x1="598" y1="268" x2="598" y2="322" stroke="#2C3540" stroke-width="2.5"/>
+  <polygon points="592,322 598,334 604,322" fill="#2C3540"/>
+  <rect x="490" y="336" width="216" height="92" rx="12" fill="#FFD21F" stroke="#2C3540" stroke-width="2.5"/>
+  <text x="598" y="366" text-anchor="middle" fill="#2C3540" font-family="Inter, Arial, sans-serif" font-size="14" font-weight="800">Razorpay Gateway</text>
+  <text x="598" y="388" text-anchor="middle" fill="#2C3540" font-family="Inter, Arial, sans-serif" font-size="12">Checkout &amp; Dynamic UPI QR</text>
+  <text x="598" y="408" text-anchor="middle" fill="#2C3540" font-family="Inter, Arial, sans-serif" font-size="11.5">Server-verified signatures &amp; captures</text>
+
+  <!-- Shopkeeper Dashboard -->
+  <line x1="343" y1="254" x2="343" y2="294" stroke="#2C3540" stroke-width="2.5"/>
+  <line x1="343" y1="294" x2="110" y2="294" stroke="#2C3540" stroke-width="2.5"/>
+  <line x1="110" y1="294" x2="110" y2="322" stroke="#2C3540" stroke-width="2.5"/>
+  <polygon points="104,322 110,334 116,322" fill="#2C3540"/>
+  <rect x="28" y="336" width="192" height="92" rx="12" fill="#2C3540" stroke="#2C3540" stroke-width="2.5"/>
+  <text x="124" y="366" text-anchor="middle" fill="#FFD21F" font-family="Inter, Arial, sans-serif" font-size="14" font-weight="800">Shopkeeper Dashboard</text>
+  <text x="124" y="388" text-anchor="middle" fill="#DCE7F6" font-family="Inter, Arial, sans-serif" font-size="12">Queue · Final PDFs · OTP</text>
+  <text x="124" y="408" text-anchor="middle" fill="#DCE7F6" font-family="Inter, Arial, sans-serif" font-size="11.5">Pricing · Live Analytics</text>
+
+  <!-- Branch link FastAPI -> LibreOffice -->
+  <line x1="540" y1="298" x2="355" y2="298" stroke="#2C3540" stroke-width="2.5"/>
+  <line x1="355" y1="298" x2="355" y2="324" stroke="#2C3540" stroke-width="2.5"/>
+  <polygon points="349,324 355,336 361,324" fill="#2C3540"/>
+
+  <!-- Branch link Supabase -> Shopkeeper (Realtime) -->
+  <line x1="758" y1="382" x2="725" y2="382" stroke="#2C3540" stroke-width="2" stroke-dasharray="6,4"/>
+  <rect x="734" y="336" width="218" height="92" rx="12" fill="#DCE7F6" stroke="#2C3540" stroke-width="2.5"/>
+  <text x="843" y="366" text-anchor="middle" fill="#2C3540" font-family="Inter, Arial, sans-serif" font-size="14" font-weight="800">Status Sync &amp; Retention</text>
+  <text x="843" y="388" text-anchor="middle" fill="#2C3540" font-family="Inter, Arial, sans-serif" font-size="12">PRINTING → DELIVERY → COLLECTED</text>
+  <text x="843" y="408" text-anchor="middle" fill="#2C3540" font-family="Inter, Arial, sans-serif" font-size="11.5">7-day PDF retention · Bills retained</text>
+</svg>

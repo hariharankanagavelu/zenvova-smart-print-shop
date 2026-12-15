@@ -1,0 +1,36 @@
+:root {
+  --xnv-dark: #2C3540;
+  --xnv-light: #DCE7F6;
+  --xnv-accent: #FFD21F;
+  --sx-primary: #DCE7F6;
+  --sx-secondary: #DCE7F6;
+  --sx-surface: #DCE7F6;
+  --sx-primary-deep: #2C3540;
+  --sx-ink: #2C3540;
+  --sx-ink-muted: #2C3540;
+  --sx-border: #2C3540;
+  --sx-accent: #FFD21F;
+  --sx-accent-hover: #FFD21F;
+  --sx-shadow: none;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #DCE7F6;
+  color: #2C3540;
+  font-family: Inter, "Noto Sans Tamil", system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}

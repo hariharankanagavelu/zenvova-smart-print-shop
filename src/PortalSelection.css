@@ -1,0 +1,228 @@
+.portal-page {
+  min-height: 100vh;
+  background-color: #DCE7F6;
+  color: #2C3540;
+  font-family: inherit;
+}
+
+.portal-header {
+  padding: 20px 7%;
+  border-bottom: 2px solid #FFD21F;
+  background-color: #2C3540;
+  color: #DCE7F6;
+}
+
+.portal-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #DCE7F6;
+}
+
+.portal-logo span {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background-color: #FFD21F;
+  color: #2C3540;
+  border: 1px solid #2C3540;
+  font-weight: 800;
+}
+
+.portal-content {
+  max-width: 950px;
+  margin: 0 auto;
+  padding: 56px 20px 30px;
+  text-align: center;
+}
+
+.portal-tag {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background-color: #2C3540;
+  color: #FFD21F;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+
+.portal-content h1 {
+  margin: 15px 0 10px;
+  font-size: clamp(28px, 5vw, 42px);
+  font-weight: 800;
+  color: #2C3540;
+}
+
+.portal-description {
+  color: #2C3540;
+  line-height: 1.7;
+  margin-bottom: 36px;
+}
+
+.portal-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  text-align: left;
+}
+
+.portal-card {
+  background-color: #DCE7F6;
+  border: 2px solid #2C3540;
+  border-radius: 18px;
+  padding: 28px;
+  color: #2C3540;
+}
+
+.portal-icon {
+  font-size: 34px;
+  margin-bottom: 16px;
+}
+
+.portal-card h2 {
+  font-size: 22px;
+  margin-bottom: 12px;
+  color: #2C3540;
+}
+
+.portal-card p {
+  min-height: 65px;
+  color: #2C3540;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.portal-card button {
+  width: 100%;
+  min-height: 46px;
+  padding: 13px;
+  border: 2px solid #2C3540;
+  border-radius: 9px;
+  background-color: #FFD21F;
+  color: #2C3540;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.shopkeeper-card {
+  background-color: #2C3540;
+  color: #DCE7F6;
+  border-color: #2C3540;
+}
+
+.shopkeeper-card h2,
+.shopkeeper-card p {
+  color: #DCE7F6;
+}
+
+.portal-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.portal-install-btn {
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 9px;
+  border: 2px solid #2C3540;
+  background-color: #FFD21F;
+  color: #2C3540;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.portal-showcase {
+  margin-top: 40px;
+  text-align: left;
+  background-color: #DCE7F6;
+  border: 2px solid #2C3540;
+  border-radius: 16px;
+  padding: 22px;
+}
+
+.portal-showcase h2 {
+  margin: 0 0 16px;
+  font-size: 20px;
+  color: #2C3540;
+}
+
+.portal-tech-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.portal-tech-card {
+  background-color: #DCE7F6;
+  border: 2px solid #2C3540;
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  color: #2C3540;
+}
+
+.portal-tech-card span {
+  font-size: 12px;
+}
+
+.portal-tech-logo-box {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  background-color: #DCE7F6;
+  border: 1px solid #2C3540;
+  display: grid;
+  place-items: center;
+}
+
+.portal-arch-card {
+  border: 2px solid #2C3540;
+  border-radius: 12px;
+  background-color: #2C3540;
+  padding: 10px;
+  overflow: hidden;
+}
+
+.portal-arch-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+.portal-footer {
+  margin-top: 56px;
+  color: #2C3540;
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+
+@media (max-width: 650px) {
+  .portal-content {
+    padding-top: 36px;
+  }
+
+  .portal-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .portal-card p {
+    min-height: auto;
+    margin-bottom: 22px;
+  }
+}

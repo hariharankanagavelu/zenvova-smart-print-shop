@@ -1,0 +1,30 @@
+{
+  "name": "ZENVOVA Printing",
+  "short_name": "ZENVOVA",
+  "description": "Smart Campus Printing — Upload documents, customize print settings, pay securely, and collect with OTP.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#2C3540",
+  "background_color": "#DCE7F6",
+  "icons": [
+    {
+      "src": "/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
