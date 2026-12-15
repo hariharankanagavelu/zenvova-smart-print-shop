@@ -508,7 +508,7 @@ def build_matching_border_stream(border_info: dict[str, Any]) -> bytes:
     return "\n".join(lines).encode("latin1")
 
 
-def _overlay_border_on_page(page: Any, border_info: dict[str, Any]) -> None:
+def _scaled_frame(page: Any, border_info: dict[str, Any]) -> list[dict[str, Any]]:
     box = page.cropbox if page.get("/CropBox") is not None else page.mediabox
     bx0, by0, bw, bh = float(box.left), float(box.bottom), float(box.width), float(box.height)
     ref_w = float(border_info.get("page_width") or bw)
@@ -518,7 +518,7 @@ def _overlay_border_on_page(page: Any, border_info: dict[str, Any]) -> None:
 
     sx = bw / ref_w if ref_w > 0 else 1.0
     sy = bh / ref_h if ref_h > 0 else 1.0
-    scaled_borders = [
+    return [
         {
             **b,
             "x": round(bx0 + (float(b["x"]) - ref_x0) * sx, 2),
@@ -528,13 +528,17 @@ def _overlay_border_on_page(page: Any, border_info: dict[str, Any]) -> None:
         }
         for b in (border_info.get("borders") or [])
     ]
+
+
+def _overlay_border_on_page(page: Any, border_info: dict[str, Any]) -> None:
+    scaled_borders = _scaled_frame(page, border_info)
     overlay_page = PageObject.create_blank_page(width=float(page.mediabox.width), height=float(page.mediabox.height))
     overlay_page.mediabox.lower_left = (float(page.mediabox.left), float(page.mediabox.bottom))
     overlay_page.mediabox.upper_right = (float(page.mediabox.right), float(page.mediabox.top))
     stream = DecodedStreamObject()
     stream.set_data(build_matching_border_stream({"borders": scaled_borders}))
     overlay_page[NameObject("/Contents")] = stream
-    page.merge_page(overlay_page)
+    page.merge_page(overlay_page, over=False)
 
 
 def transform_pdf_pages(
@@ -556,8 +560,8 @@ def transform_pdf_pages(
         chosen_pages = apply_reverse_side_pairing(chosen_pages, reverse_pages_expr)
 
     first_page = reader.pages[chosen_pages[0] - 1]
-    # Inspect pages 3 and 4 first if present (matching the intended border on pages 3–4), then page 1
-    reference_pages = [reader.pages[idx] for idx in (2, 3, 0) if idx < orig_count]
+    # Prefer the original front pages, before inserting a blank.
+    reference_pages = [reader.pages[idx] for idx in (2,) if idx < orig_count]
     border_info = inspect_page_border(reader, first_page, extra_pages=reference_pages)
 
     writer = PdfWriter()
@@ -565,13 +569,16 @@ def transform_pdf_pages(
 
     for pos, page_num in enumerate(chosen_pages):
         writer.add_page(reader.pages[page_num - 1])
-        if consistent_border and not border_info.get("detected"):
-            _overlay_border_on_page(writer.pages[-1], border_info)
-        elif consistent_border and border_info.get("detected"):
-            # Ensure pages missing border receive uniform frame without distorting content
-            page_own = inspect_page_border(reader, reader.pages[page_num - 1])
-            if not page_own.get("detected"):
+        if consistent_border:
+            source = reader.pages[page_num - 1]
+            own = inspect_page_border(reader, source)
+            if not own["detected"]:
                 _overlay_border_on_page(writer.pages[-1], border_info)
+            elif build_matching_border_stream(own) != build_matching_border_stream(
+                {"borders": _scaled_frame(source, border_info)}
+            ):
+                # Erasing an embedded frame may erase artwork. Never stack different frames.
+                raise ValueError(f"Page {page_num} has a different embedded border. Use a border-free PDF.")
 
         if pos == 0 and add_blank_after_page_one:
             blank_page = PageObject.create_blank_page(
@@ -586,11 +593,11 @@ def transform_pdf_pages(
             if int(first_page.get("/Rotate", 0)) % 360 != 0:
                 blank_page.rotate(int(first_page.get("/Rotate", 0)) % 360)
 
-            stream = DecodedStreamObject()
-            stream.set_data(build_matching_border_stream(border_info))
-            stream_ref = writer._add_object(stream)
-            blank_page[NameObject("/Contents")] = stream_ref
+            if "/UserUnit" in first_page:
+                blank_page[NameObject("/UserUnit")] = first_page["/UserUnit"]
             writer.add_page(blank_page)
+            if consistent_border:
+                _overlay_border_on_page(writer.pages[-1], border_info)
             blank_count += 1
 
     out_buf = io.BytesIO()

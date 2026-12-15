@@ -3122,3 +3122,8 @@ register_xenova_routes(
     razorpay_client=razorpay_client,
     razorpay_key_id=RAZORPAY_KEY_ID,
 )
+
+from print_documents import register_documents
+
+register_documents(app, supabase_admin, STORAGE_BUCKET, get_authenticated_shopkeeper,
+                   get_authenticated_user, get_authenticated_student, calculate_document_price)

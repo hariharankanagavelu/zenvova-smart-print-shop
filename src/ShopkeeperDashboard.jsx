@@ -1,3 +1,5 @@
+import DownloadBill from "./DownloadBill";
+import PrintManagement from "./PrintManagement";
 import { useEffect, useState } from "react";
 import { supabase } from "./supabaseClient";
 import { useI18n } from "./i18n";
@@ -539,6 +541,7 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
               </div>
             )}
 
+          <DownloadBill order={order}/>
           {(order.bill_number ||
             order.payment_status === "paid" ||
             order.payment_status === "simulated" ||
@@ -556,6 +559,7 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
     ["overview",t("navOverview"),LayoutDashboard],
     ["new",t("navNewOrders"),Inbox,newOrders.length],
     ["printing",t("navPrintingQueue"),Printer,printingOrders.length],
+    ["management",ta?"அச்சு மேலாண்மை":"Print Management",Printer],
     ["ready",ta?"விநியோகம்":"Out for delivery",Truck,readyOrders.length],
     ["collected",t("navCollected"),CircleCheck,collectedOrders.length],
     ["otp",t("navOtpVerification"),KeyRound],
@@ -614,6 +618,7 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
         <button aria-label={t("searchOrdersBtn")} disabled={orderSearching}><ArrowRight size={18}/></button>
       </form>}>
       {toast && <Toast dismiss={()=>setToast("")}>{toast}</Toast>}
+      {activeTab==="management" && (loading ? <Skeleton/> : <PrintManagement orders={[...newOrders,...printingOrders].filter(o=>["paid","simulated"].includes(o.payment_status))} open={setSelectedId} view={openFinalPdf}/>)}
       {isQueue && <section className="counter-summary">
         <div className="row-heading"><h2>{ta?"அச்சக நிலை":"Print floor"}</h2>
           <button onClick={()=>go("settings")} className="availability"><Store size={16}/>{shopOpen?t("shopOpen"):t("shopClosed")}<ChevronRight size={16}/></button>

@@ -1,3 +1,5 @@
+import DownloadBill from "./DownloadBill";
+import PdfTools from "./PdfTools";
 
 import { useEffect, useRef, useState } from "react";
 import { PDFDocument } from "pdf-lib";
@@ -188,62 +190,6 @@ async function getPdfPageCount(file) {
 // ==========================================
 // PARSE COLOUR PAGE SELECTION
 // ==========================================
-
-const PRESETS_STORAGE_KEY = "zenvova_print_presets_v1";
-
-function loadSavedPrintPresets() {
-  try {
-    const raw = window.localStorage.getItem(PRESETS_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-  } catch {
-    // ignore storage errors
-  }
-  return [
-    { id: "preset-a4-bw-double", name: "A4 B&W Double", paperSize: "A4", printColor: "Black & White", sides: "Double-sided", finishing: "Single staple", copies: 1 },
-    { id: "preset-a4-bw-single", name: "A4 B&W Single", paperSize: "A4", printColor: "Black & White", sides: "Single-sided", finishing: "None", copies: 1 },
-  ];
-}
-
-function parseSelectedPagesExprClient(expr, totalPages) {
-  const cleaned = String(expr || "").trim();
-  if (!cleaned) return null;
-  const parts = cleaned.split(",").map((s) => s.trim()).filter(Boolean);
-  if (!parts.length) return null;
-  const seen = new Set();
-  const ordered = [];
-  for (const part of parts) {
-    if (/^\d+$/.test(part)) {
-      const p = Number(part);
-      if (p < 1 || p > totalPages) {
-        throw new Error(`Page ${p} is out of range (1–${totalPages}).`);
-      }
-      if (seen.has(p)) {
-        throw new Error(`Duplicate page ${p} is not allowed.`);
-      }
-      seen.add(p);
-      ordered.push(p);
-    } else if (/^(\d+)\s*-\s*(\d+)$/.test(part)) {
-      const [, sRaw, eRaw] = part.match(/^(\d+)\s*-\s*(\d+)$/);
-      const start = Number(sRaw);
-      const end = Number(eRaw);
-      if (start < 1 || end > totalPages || start > end) {
-        throw new Error(`Invalid page range "${part}" for ${totalPages}-page PDF.`);
-      }
-      for (let p = start; p <= end; p += 1) {
-        if (seen.has(p)) {
-          throw new Error(`Duplicate page ${p} is not allowed.`);
-        }
-        seen.add(p);
-        ordered.push(p);
-      }
-    } else {
-      throw new Error(`Invalid page selection token "${part}". Use e.g. 1-3, 6, 9-12.`);
-    }
-  }
-  if (!ordered.length) throw new Error("Select at least one valid page.");
-  return ordered;
-}
 
 function parseColourPages(value, pageCount, sides) {
   if (!value.trim()) {
@@ -499,7 +445,7 @@ function Dashboard({ user, onLogout }) {
     typeof Notification !== "undefined" ? Notification.permission : "unsupported"
   );
   const [notificationPopup, setNotificationPopup] = useState(null);
-  const [savedPresets, setSavedPresets] = useState(loadSavedPrintPresets);
+  const [reorderDefaults, setReorderDefaults] = useState(null);
   const seenNotifIdsRef = useRef(new Set());
   const notifsInitializedRef = useRef(false);
 
@@ -849,7 +795,6 @@ function Dashboard({ user, onLogout }) {
 
   async function applyPdfOptionsForItem(item, overrides = {}) {
     const merged = { ...item, ...overrides };
-    const selectedPages = String(merged.selectedPages || "").trim();
     const reversePages = merged.sides === "Double-sided" ? String(merged.reversePages || "").trim() : "";
     const addBlank = Boolean(merged.addBlankBackPage);
     const consistentBorder = Boolean(merged.consistentBorder);
@@ -858,7 +803,7 @@ function Dashboard({ user, onLogout }) {
     const sourceBasePdf = prepared.basePdf || prepared.pdf;
     const basePageCount = prepared.basePageCount ?? prepared.pageCount;
 
-    if (!selectedPages && !reversePages && !addBlank && !consistentBorder) {
+    if (!reversePages && !addBlank && !consistentBorder) {
       setDocuments((prev) =>
         prev.map((d) =>
           d.id === merged.id
@@ -890,14 +835,9 @@ function Dashboard({ user, onLogout }) {
       };
     }
 
-    if (selectedPages) {
-      parseSelectedPagesExprClient(selectedPages, basePageCount);
-    }
-
     const token = await getStudentAccessToken();
     const fd = new FormData();
     fd.append("file", sourceBasePdf, `${merged.file.name.replace(/\.[^.]+$/, "")}.pdf`);
-    fd.append("selected_pages", selectedPages);
     fd.append("reverse_pages", reversePages);
     fd.append("add_blank_after_page_one", String(addBlank));
     fd.append("consistent_border", String(consistentBorder));
@@ -958,11 +898,9 @@ function Dashboard({ user, onLogout }) {
     setProcessingMessage(t("blankBackPreparing"));
     try {
       const res = await applyPdfOptionsForItem(item, overrides);
-      setFormMessage(
-        `${item.file.name}: ${res.pageCount} ${t("pagesLabel")}`
-      );
+      return res;
     } catch (err) {
-      setFormMessage(err?.message || "Unable to apply PDF settings.");
+      return {error: err?.message || "Unable to apply PDF settings."};
     } finally {
       setBusy(false);
       setProcessingMessage("");
@@ -1191,7 +1129,6 @@ function Dashboard({ user, onLogout }) {
         printablePdf,
         pageCount,
         colourPages: "",
-        selectedPages: "",
         reversePages: "",
         addBlankBackPage: false,
         consistentBorder: false,
@@ -1202,6 +1139,7 @@ function Dashboard({ user, onLogout }) {
         finishing: "None",
         sides: "Single-sided",
         copies: 1,
+        ...reorderDefaults,
       });
     }
 
@@ -1230,7 +1168,6 @@ function Dashboard({ user, onLogout }) {
       field === "colourPages" ||
       field === "printColor" ||
       field === "sides" ||
-      field === "selectedPages" ||
       field === "reversePages" ||
       field === "addBlankBackPage" ||
       field === "consistentBorder"
@@ -1242,7 +1179,6 @@ function Dashboard({ user, onLogout }) {
       });
     }
     if (
-      field === "selectedPages" ||
       field === "reversePages" ||
       field === "addBlankBackPage" ||
       field === "consistentBorder"
@@ -1257,46 +1193,11 @@ function Dashboard({ user, onLogout }) {
     }
   }
 
-  function applyPresetToAllDocuments(preset) {
-    setDocuments((prev) =>
-      prev.map((doc) => ({
-        ...doc,
-        paperSize: preset.paperSize || doc.paperSize,
-        printColor: preset.printColor || doc.printColor,
-        sides: preset.sides || doc.sides,
-        finishing: preset.finishing || doc.finishing,
-        copies: Number(preset.copies || 1),
-      }))
-    );
-    setMixedOutputs({});
-  }
-
-  function saveCurrentPreset(sampleItem) {
-    if (!sampleItem) return;
-    const label = `${sampleItem.paperSize} ${sampleItem.printColor === "Black & White" ? "B&W" : sampleItem.printColor} ${sampleItem.sides === "Double-sided" ? "Double" : "Single"}`;
-    const newPreset = {
-      id: `preset-${Date.now()}`,
-      name: label,
-      paperSize: sampleItem.paperSize,
-      printColor: sampleItem.printColor,
-      sides: sampleItem.sides,
-      finishing: sampleItem.finishing,
-      copies: Number(sampleItem.copies || 1),
-    };
-    const next = [newPreset, ...savedPresets.filter((p) => p.name !== label)].slice(0, 6);
-    setSavedPresets(next);
-    try {
-      window.localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // ignore storage errors
-    }
-  }
-
   function handleReorderSettings(order) {
     const firstFile = order?.order_files?.[0];
     resetOrderForm();
     if (firstFile) {
-      const preset = {
+      const defaults = {
         paperSize: firstFile.paper_size || "A4",
         printColor: firstFile.colour_mode === "color" ? "Colour" : firstFile.colour_mode === "mixed" ? "Mixed" : "Black & White",
         sides: firstFile.print_sides === "double" ? "Double-sided" : "Single-sided",
@@ -1310,19 +1211,13 @@ function Dashboard({ user, onLogout }) {
           }[firstFile.finishing] || "None",
         copies: Number(firstFile.copies || 1),
       };
-      const next = [{ id: "preset-last-order", name: `Order ${order.order_code}`, ...preset }, ...savedPresets.filter((p) => p.id !== "preset-last-order")].slice(0, 6);
-      setSavedPresets(next);
-      try {
-        window.localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore storage errors
-      }
+      setReorderDefaults(defaults);
       if (order.special_instructions) {
         setSpecialInstructions(order.special_instructions);
       }
     }
     setActivePage("new-order");
-    setFormMessage(`Preset loaded from order ${order.order_code}. Select your document(s) to apply.`);
+    setFormMessage(`Settings copied from order ${order.order_code}. Select your document(s) to apply.`);
   }
 
   function removeDocument(documentId) {
@@ -1344,6 +1239,7 @@ function Dashboard({ user, onLogout }) {
   function resetOrderForm() {
     closeDocumentPreview();
 
+    setReorderDefaults(null);
     setDocuments([]);
     setMixedOutputs({});
     setOrderStep("select");
@@ -1386,7 +1282,6 @@ function Dashboard({ user, onLogout }) {
       for (const item of documents) {
         // Prepare every document and apply any page/blank-page/border transformations before pricing.
         const needsTransform =
-          Boolean(String(item.selectedPages || "").trim()) ||
           Boolean(item.sides === "Double-sided" && String(item.reversePages || "").trim()) ||
           Boolean(item.addBlankBackPage) ||
           Boolean(item.consistentBorder);
@@ -1514,7 +1409,6 @@ function Dashboard({ user, onLogout }) {
           add_blank_page: item.sides !== "Double-sided" ? Boolean(item.addBlankBackPage) : false,
           blank_back_applied: Boolean(item.transformApplied && item.addBlankBackPage),
           transform_applied: Boolean(item.transformApplied),
-          selected_pages: String(item.selectedPages || "").trim(),
           reverse_pages: item.sides === "Double-sided" ? String(item.reversePages || "").trim() : "",
           consistent_border: Boolean(item.consistentBorder),
         };
@@ -2915,12 +2809,6 @@ function Dashboard({ user, onLogout }) {
           </p>
 
           <p>
-            <strong>{t("selectedPagesSummaryLabel")}:</strong>{" "}
-            {item.pdfTransformSummary?.selected_page_count ?? item.basePageCount ?? item.pageCount}
-            {item.selectedPages ? ` (${item.selectedPages})` : ""}
-          </p>
-
-          <p>
             <strong>{t("blankPagesSummaryLabel")}:</strong>{" "}
             {(item.pdfTransformSummary?.blank_pages_inserted || 0) > 0 || item.addBlankBackPage ? 1 : 0}
           </p>
@@ -3136,97 +3024,6 @@ function Dashboard({ user, onLogout }) {
               </div>
             </div>
 
-            <section
-              style={{
-                marginTop: "16px",
-                padding: "14px",
-                borderRadius: "10px",
-                border: "1px solid var(--line)",
-                backgroundColor: "var(--cream)",
-                color: "var(--ink)",
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "10px" }}>
-                <strong>{t("savedPresetsTitle")}</strong>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  style={{ marginTop: 0, padding: "8px 12px", fontSize: "12px", minHeight: "44px" }}
-                  onClick={() => saveCurrentPreset(item)}
-                >
-                  + {t("saveCurrentPresetBtn")}
-                </button>
-              </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-                {savedPresets.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    className="secondary-button"
-                    style={{ marginTop: 0, padding: "8px 12px", fontSize: "12px", minHeight: "44px" }}
-                    onClick={() => applyPresetToAllDocuments(preset)}
-                  >
-                    {preset.name}
-                  </button>
-                ))}
-              </div>
-            </section>
-
-            <section
-              style={{
-                marginTop: "16px",
-                padding: "16px",
-                borderRadius: "12px",
-                border: "1px solid var(--line)",
-                backgroundColor: "var(--cream)",
-                color: "var(--ink)",
-                display: "grid",
-                gap: "14px",
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
-                <h3 style={{ margin: 0 }}>{t("printSelectedPagesLabel")} &amp; {t("consistentBorderLabel")}</h3>
-                {(() => {
-                  try {
-                    if (item.pageCount) {
-                      const est = calculateDocumentPrice(item, mixedOutputs[item.id] || null, activeRates);
-                      return (
-                        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-                          <span
-                            style={{
-                              backgroundColor: "var(--blue)",
-                              color: "var(--ink)",
-                              border: "1px solid var(--line)",
-                              padding: "6px 12px",
-                              borderRadius: "8px",
-                              fontWeight: 800,
-                              fontSize: "14px",
-                            }}
-                          >
-                            {t("estimatedPriceLabel")}: {formatRupees(est.total)}
-                          </span>
-                        </div>
-                      );
-                    }
-                  } catch {
-                    return null;
-                  }
-                  return null;
-                })()}
-              </div>
-
-              <div className="form-field" style={{ marginBottom: 0 }}>
-                <label htmlFor={`selected-pages-${item.id}`}>{t("printSelectedPagesLabel")}</label>
-                <input
-                  id={`selected-pages-${item.id}`}
-                  type="text"
-                  placeholder={t("printSelectedPagesPlaceholder")}
-                  value={item.selectedPages || ""}
-                  onChange={(e) => updateDocument(item.id, "selectedPages", e.target.value)}
-                />
-                <p style={{ margin: "4px 0 0", fontSize: "12px" }}>{t("printSelectedPagesHint")}</p>
-              </div>
-
               {item.sides === "Double-sided" && (
                 <div className="form-field" style={{ marginBottom: 0 }}>
                   <label htmlFor={`reverse-pages-${item.id}`}>{t("reverseSideOrderLabel")}</label>
@@ -3241,114 +3038,9 @@ function Dashboard({ user, onLogout }) {
                 </div>
               )}
 
-              <div style={{ display: "grid", gap: "10px", padding: "12px", borderRadius: "10px", border: "1px solid var(--line)", backgroundColor: "var(--cream)" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
-                  <div>
-                    <label style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 800, cursor: "pointer" }}>
-                      <input
-                        type="checkbox"
-                        checked={Boolean(item.addBlankBackPage)}
-                        disabled={busy}
-                        onChange={(e) => handleApplyDocumentOptions(item, { addBlankBackPage: e.target.checked })}
-                      />
-                      <span>{item.sides === "Double-sided" ? t("addBlankBackPageLabel") : t("addBlankPageBtn")}</span>
-                    </label>
-                    <p style={{ margin: "4px 0 0", fontSize: "12px" }}>{t("addBlankBackPageDesc")}</p>
-                  </div>
-                  <button
-                    type="button"
-                    className={item.addBlankBackPage ? "secondary-button" : "primary-button"}
-                    style={{ marginTop: 0, minHeight: "44px" }}
-                    disabled={busy}
-                    onClick={() => handleApplyDocumentOptions(item, { addBlankBackPage: !item.addBlankBackPage })}
-                  >
-                    {item.addBlankBackPage ? t("removeBlankPageBtn") : t("addBlankPageBtn")}
-                  </button>
-                </div>
-
-                {item.addBlankBackPage && (
-                  <div style={{ marginTop: "6px" }}>
-                    <strong style={{ display: "block", fontSize: "13px", marginBottom: "8px" }}>
-                      {t("blankBackPreviewTitle")}
-                    </strong>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "12px" }}>
-                      <div style={{ padding: "10px", borderRadius: "8px", border: "1px solid var(--line)", backgroundColor: "var(--cream)", textAlign: "center" }}>
-                        <svg viewBox="0 0 120 156" width="96" height="124" aria-label={t("blankBackFrontLabel")}>
-                          <rect x="2" y="2" width="116" height="152" rx="4" fill="var(--cream)" stroke="var(--ink)" strokeWidth="2" />
-                          <rect x="12" y="12" width="96" height="132" fill="none" stroke="var(--ink)" strokeWidth="2" />
-                          <rect x="22" y="24" width="60" height="8" fill="var(--ink)" />
-                          <rect x="22" y="40" width="76" height="5" fill="var(--ink)" />
-                          <rect x="22" y="52" width="70" height="5" fill="var(--ink)" />
-                          <rect x="22" y="64" width="76" height="5" fill="var(--ink)" />
-                          <rect x="22" y="84" width="44" height="10" fill="var(--blue)" stroke="var(--ink)" strokeWidth="1" />
-                        </svg>
-                        <p style={{ margin: "6px 0 0", fontSize: "12px", fontWeight: 700 }}>{t("blankBackFrontLabel")}</p>
-                      </div>
-                      <div style={{ padding: "10px", borderRadius: "8px", border: "1px solid var(--line)", backgroundColor: "var(--cream)", textAlign: "center" }}>
-                        <svg viewBox="0 0 120 156" width="96" height="124" aria-label={t("blankBackReverseLabel")}>
-                          <rect x="2" y="2" width="116" height="152" rx="4" fill="var(--cream)" stroke="var(--ink)" strokeWidth="2" />
-                          <rect x="12" y="12" width="96" height="132" fill="none" stroke="var(--ink)" strokeWidth="2" />
-                          <rect x="34" y="68" width="52" height="16" rx="4" fill="var(--blue)" stroke="var(--ink)" strokeWidth="1" />
-                        </svg>
-                        <p style={{ margin: "6px 0 0", fontSize: "12px", fontWeight: 700 }}>{t("blankBackReverseLabel")}</p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <label style={{ display: "flex", alignItems: "flex-start", gap: "8px", fontWeight: 700, cursor: "pointer" }}>
-                <input
-                  type="checkbox"
-                  checked={Boolean(item.consistentBorder)}
-                  disabled={busy}
-                  onChange={(e) => handleApplyDocumentOptions(item, { consistentBorder: e.target.checked })}
-                />
-                <span>
-                  {t("consistentBorderLabel")}
-                  <span style={{ display: "block", fontWeight: 400, fontSize: "12px", marginTop: "2px" }}>
-                    {t("consistentBorderHint")}
-                  </span>
-                </span>
-              </label>
-
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" }}>
-                <button
-                  type="button"
-                  className="primary-button"
-                  style={{ marginTop: 0, minHeight: "44px" }}
-                  disabled={busy}
-                  onClick={() => handleApplyDocumentOptions(item)}
-                >
-                  {t("applyPdfOptionsBtn")}
-                </button>
-                {item.printablePdf && (
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    style={{ marginTop: 0, minHeight: "44px" }}
-                    disabled={busy}
-                    onClick={() =>
-                      openGeneratedPreview(
-                        item.printablePdf,
-                        `${item.file.name.replace(/\.[^.]+$/, "")}_Final.pdf`
-                      )
-                    }
-                  >
-                    👁 {t("blankBackPreviewPdfBtn")}
-                  </button>
-                )}
-                {item.pdfTransformSummary && (
-                  <span style={{ fontSize: "12px", fontWeight: 700 }}>
-                    {t("originalPagesSummaryLabel")}: {item.pdfTransformSummary.original_page_count} → {t("blankBackFinalPagesLabel")}: {item.pdfTransformSummary.final_page_count} (
-                    {item.pdfTransformSummary.detected || item.pdfTransformSummary.source === "detected"
-                      ? t("blankBackBorderDetected")
-                      : t("blankBackBorderDefault")}
-                    )
-                  </span>
-                )}
-              </div>
-            </section>
+            <PdfTools item={item} busy={busy} apply={handleApplyDocumentOptions}
+              estimate={item.pageCount && (!isMixed || mixedOutputs[item.id]) ? formatRupees(calculateDocumentPrice(item, mixedOutputs[item.id] || null, activeRates).total) : "—"}
+              preview={()=>openGeneratedPreview(item.printablePdf, item.file.name.replace(/\.[^.]+$/, "")+"_Final.pdf")} />
 
             {isMixed && (
               <section
@@ -3453,7 +3145,6 @@ function Dashboard({ user, onLogout }) {
               <strong>{t("originalPagesSummaryLabel")}:</strong>{" "}
               {item.pdfTransformSummary?.original_page_count ?? item.basePageCount ?? item.pageCount} ·{" "}
               <strong>{t("blankBackFinalPagesLabel")}:</strong> {item.pageCount}
-              {item.selectedPages ? ` (${t("selectedPagesSummaryLabel")}: ${item.selectedPages})` : ""}
               {item.addBlankBackPage ? ` · ${t("blankBackEnabledBadge")}` : ""}
             </p>
 
@@ -4159,6 +3850,7 @@ function Dashboard({ user, onLogout }) {
                     </button>
                   </div>
                 )}
+              <DownloadBill order={order}/>
               {canViewBill && (
                 <div style={{ margin: "10px 0 14px", display: "flex", flexWrap: "wrap", gap: "10px" }}>
                   <button
