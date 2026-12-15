@@ -27,7 +27,7 @@ export default function BillModal({ bill, onClose }) {
       style={{
         position: "fixed",
         inset: 0,
-        backgroundColor: "#2C3540",
+        backgroundColor: "var(--ink)",
         display: "grid",
         placeItems: "center",
         padding: "16px",
@@ -39,13 +39,13 @@ export default function BillModal({ bill, onClose }) {
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
         style={{
-          backgroundColor: "#DCE7F6",
-          color: "#2C3540",
-          border: "2px solid #FFD21F",
+          backgroundColor: "var(--cream)",
+          color: "var(--ink)",
+          border: "2px solid var(--blue)",
           borderRadius: "14px",
           padding: "20px",
           width: "min(560px, 96vw)",
-          maxHeight: "90vh",
+          maxHeight: "90dvh",
           overflowY: "auto",
           display: "flex",
           flexDirection: "column",
@@ -54,24 +54,24 @@ export default function BillModal({ bill, onClose }) {
       >
         <div
           style={{
-            border: "2px solid #2C3540",
+            border: "1px solid var(--line)",
             borderRadius: "10px",
             padding: "18px",
-            backgroundColor: "#DCE7F6",
-            color: "#2C3540",
+            backgroundColor: "var(--cream)",
+            color: "var(--ink)",
           }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
             <div>
-              <h2 style={{ margin: 0, color: "#2C3540" }}>{t("brandName")}</h2>
-              <p style={{ margin: "4px 0 0", fontSize: "13px", color: "#2C3540" }}>{t("billSubtitle")}</p>
+              <h2 style={{ margin: 0, color: "var(--ink)" }}>{t("brandName")}</h2>
+              <p style={{ margin: "4px 0 0", fontSize: "13px", color: "var(--ink)" }}>{t("billSubtitle")}</p>
             </div>
             {isSimulated && (
               <span
                 style={{
-                  backgroundColor: "#FFD21F",
-                  color: "#2C3540",
-                  border: "1px solid #2C3540",
+                  backgroundColor: "var(--blue)",
+                  color: "var(--ink)",
+                  border: "1px solid var(--line)",
                   borderRadius: "999px",
                   padding: "4px 10px",
                   fontSize: "12px",
@@ -83,7 +83,7 @@ export default function BillModal({ bill, onClose }) {
             )}
           </div>
 
-          <hr style={{ border: "none", borderTop: "1px solid #2C3540", margin: "12px 0" }} />
+          <hr style={{ border: "none", borderTop: "1px solid var(--line)", margin: "12px 0" }} />
 
           <p><strong>{t("billNoLabel")}:</strong> {bill.bill_number}</p>
           <p><strong>{t("orderNoLabel")}:</strong> {bill.order_number}</p>
@@ -99,9 +99,9 @@ export default function BillModal({ bill, onClose }) {
             <p><strong>{t("specialInstructionsLabel")}:</strong> {bill.special_instructions}</p>
           )}
 
-          <hr style={{ border: "none", borderTop: "1px solid #2C3540", margin: "12px 0" }} />
+          <hr style={{ border: "none", borderTop: "1px solid var(--line)", margin: "12px 0" }} />
 
-          <h3 style={{ margin: "6px 0", color: "#2C3540" }}>
+          <h3 style={{ margin: "6px 0", color: "var(--ink)" }}>
             {t("totalLabel")}: ₹{Number(bill.total_amount || 0).toFixed(2)}
           </h3>
           <p><strong>{t("paymentMethodLabel")}:</strong> {methodLabel}</p>
@@ -113,8 +113,8 @@ export default function BillModal({ bill, onClose }) {
               style={{
                 marginTop: "10px",
                 padding: "10px",
-                backgroundColor: "#2C3540",
-                color: "#FFD21F",
+                backgroundColor: "var(--ink)",
+                color: "var(--blue)",
                 borderRadius: "8px",
                 fontSize: "13px",
                 fontWeight: 600,
@@ -128,9 +128,9 @@ export default function BillModal({ bill, onClose }) {
             style={{
               marginTop: "14px",
               paddingTop: "10px",
-              borderTop: "1px dashed #2C3540",
+              borderTop: "1px dashed var(--ink)",
               fontStyle: "italic",
-              color: "#2C3540",
+              color: "var(--ink)",
             }}
           >
             {t("billThankYou")}
@@ -144,9 +144,9 @@ export default function BillModal({ bill, onClose }) {
             style={{
               padding: "10px 16px",
               borderRadius: "8px",
-              border: "2px solid #2C3540",
-              backgroundColor: "#FFD21F",
-              color: "#2C3540",
+              border: "1px solid var(--line)",
+              backgroundColor: "var(--blue)",
+              color: "var(--ink)",
               fontWeight: 700,
               cursor: "pointer",
               minHeight: "44px",
@@ -160,9 +160,9 @@ export default function BillModal({ bill, onClose }) {
             style={{
               padding: "10px 16px",
               borderRadius: "8px",
-              border: "2px solid #2C3540",
-              backgroundColor: "#DCE7F6",
-              color: "#2C3540",
+              border: "1px solid var(--line)",
+              backgroundColor: "var(--cream)",
+              color: "var(--ink)",
               fontWeight: 700,
               cursor: "pointer",
               minHeight: "44px",

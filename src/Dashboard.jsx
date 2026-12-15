@@ -4,7 +4,9 @@ import { PDFDocument } from "pdf-lib";
 import { supabase, getCurrentAccessToken } from "./supabaseClient";
 import { useI18n } from "./i18n";
 import BillModal from "./BillModal";
-import ZenvovaLogo from "./ZenvovaLogo";
+import {Bell, CircleHelp, CirclePlus, ClipboardList, FileText, House, UserRound, Wallet, ArrowUpRight, CloudUpload, Eye, ChevronRight, Layers} from "lucide-react";
+import {AppShell, Sheet, AccountTools, Button, Input, EmptyState, Skeleton, StatusBadge} from "./Workspace";
+import PrintArt from "./PrintArt";
 import "./Dashboard.css";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -426,7 +428,11 @@ function downloadLocalBlob(blob, filename) {
 }
 
 function Dashboard({ user, onLogout }) {
-  const { t, normalizeStatus, translateStatus } = useI18n();
+  const { t, lang, normalizeStatus, translateStatus } = useI18n();
+  const ta = lang === "ta";
+  const [detailId, setDetailId] = useState(null);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("");
   const [shopOpen, setShopOpen] = useState(true);
   const [activeRates, setActiveRates] = useState({ printing: PRINT_RATES, finishing: { none: 0, single_staple: 0, three_staples: 5, soft_binding: 30, spiral_binding: 60 } });
   const [paymentConfig, setPaymentConfig] = useState({ real_payment_enabled: true, test_mode_available: false, pay_at_shop_enabled: false });
@@ -505,29 +511,17 @@ function Dashboard({ user, onLogout }) {
   const unreadNotificationsCount = notifications.filter((n) => !n.is_read).length;
 
   const pages = [
-    { id: "overview", label: t("navOverview"), icon: "▦" },
-    { id: "new-order", label: t("navNewOrder"), icon: "▤" },
-    { id: "orders", label: t("navMyOrders"), icon: "▣" },
-    {
-      id: "notifications",
-      label:
-        unreadNotificationsCount > 0
-          ? `${t("navNotifications")} (${unreadNotificationsCount})`
-          : t("navNotifications"),
-      icon: "♧",
-    },
-    { id: "profile", label: t("navProfileStudent"), icon: "◉" },
-    { id: "help", label: t("navHelpSupport"), icon: "?" },
+    ["overview", ta ? "முகப்பு" : "Home", House],
+    ["new-order", ta ? "புதியது" : "New order", CirclePlus],
+    ["orders", ta ? "ஆர்டர்கள்" : "Orders", ClipboardList],
+    ["wallet", ta ? "வாலட்" : "Wallet", Wallet],
+    ["profile", t("navProfile"), UserRound],
+    ["notifications", t("navNotifications"), Bell, unreadNotificationsCount],
+    ["help", t("navHelpSupport"), CircleHelp],
   ];
+  const pageTitle = pages.find(([id])=>id===activePage)?.[1];
+  useEffect(()=>{window.scrollTo(0,0);},[orderStep]);
 
-  const pageTitles = {
-    overview: t("studentDashboardTitle"),
-    "new-order": t("navNewOrder"),
-    orders: t("navMyOrders"),
-    notifications: t("navNotifications"),
-    profile: t("navProfileStudent"),
-    help: t("navHelpSupport"),
-  };
 
   async function loadShopAndPricingAndConfig() {
     try {
@@ -2452,7 +2446,7 @@ function Dashboard({ user, onLogout }) {
 
         <div className="selected-file">
           <p><strong>{t("amountToPayLabel")}:</strong></p>
-          <h2 style={{ color: "#2C3540", margin: "4px 0" }}>{displayAmount}</h2>
+          <h2 style={{ color: "var(--ink)", margin: "4px 0" }}>{displayAmount}</h2>
           <p style={{ marginBottom: 0 }}>{t("orderLabel")}: {submittedOrder.order_code}</p>
         </div>
 
@@ -2461,20 +2455,20 @@ function Dashboard({ user, onLogout }) {
             className="selected-file"
             style={{
               marginTop: "14px",
-              border: "2px solid #2C3540",
-              backgroundColor: "#DCE7F6",
+              border: "1px solid var(--line)",
+              backgroundColor: "var(--cream)",
               padding: "16px",
               borderRadius: "10px",
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-              <h3 style={{ color: "#2C3540", margin: 0 }}>✓ {t("paymentSuccessTitle")}</h3>
+              <h3 style={{ color: "var(--ink)", margin: 0 }}>✓ {t("paymentSuccessTitle")}</h3>
               {paymentStatus === "simulated" && (
                 <span
                   style={{
-                    backgroundColor: "#FFD21F",
-                    color: "#2C3540",
-                    border: "1px solid #2C3540",
+                    backgroundColor: "var(--blue)",
+                    color: "var(--ink)",
+                    border: "1px solid var(--line)",
                     borderRadius: "999px",
                     padding: "4px 10px",
                     fontSize: "12px",
@@ -2485,7 +2479,7 @@ function Dashboard({ user, onLogout }) {
                 </span>
               )}
             </div>
-            <p style={{ marginTop: "8px", color: "#2C3540" }}>
+            <p style={{ marginTop: "8px", color: "var(--ink)" }}>
               {paymentStatus === "simulated" ? t("testModeNotice") : t("paymentSuccessSub")}
             </p>
 
@@ -2493,8 +2487,8 @@ function Dashboard({ user, onLogout }) {
               {collectionOtp ? (
                 <div
                   style={{
-                    backgroundColor: "#2C3540",
-                    color: "#FFD21F",
+                    backgroundColor: "var(--ink)",
+                    color: "var(--blue)",
                     padding: "10px 16px",
                     borderRadius: "8px",
                     fontWeight: 800,
@@ -2537,9 +2531,9 @@ function Dashboard({ user, onLogout }) {
                   marginTop: "14px",
                   padding: "12px 14px",
                   borderRadius: "10px",
-                  border: "2px solid #2C3540",
-                  backgroundColor: paymentStatus === "error" || paymentStatus === "failed" || paymentStatus === "verification_error" ? "#2C3540" : "#FFD21F",
-                  color: paymentStatus === "error" || paymentStatus === "failed" || paymentStatus === "verification_error" ? "#FFD21F" : "#2C3540",
+                  border: "1px solid var(--line)",
+                  backgroundColor: paymentStatus === "error" || paymentStatus === "failed" || paymentStatus === "verification_error" ? "var(--ink)" : "var(--blue)",
+                  color: paymentStatus === "error" || paymentStatus === "failed" || paymentStatus === "verification_error" ? "var(--blue)" : "var(--ink)",
                   fontWeight: 700,
                 }}
               >
@@ -2548,9 +2542,9 @@ function Dashboard({ user, onLogout }) {
             )}
 
             <div style={{ display: "grid", gap: "12px", marginTop: "16px" }}>
-              <div style={{ padding: "14px", border: "2px solid #2C3540", borderRadius: "10px", backgroundColor: "#DCE7F6" }}>
-                <strong style={{ color: "#2C3540", display: "block" }}>{t("paymentOption1Title")}</strong>
-                <p style={{ margin: "6px 0 10px", fontSize: "13px", color: "#2C3540" }}>
+              <div style={{ padding: "14px", border: "1px solid var(--line)", borderRadius: "10px", backgroundColor: "var(--cream)" }}>
+                <strong style={{ color: "var(--ink)", display: "block" }}>{t("paymentOption1Title")}</strong>
+                <p style={{ margin: "6px 0 10px", fontSize: "13px", color: "var(--ink)" }}>
                   {t("walletBalanceLabel")}: {walletBalancePaise !== null ? formatRupees(walletBalancePaise / 100) : "—"}
                 </p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
@@ -2575,8 +2569,8 @@ function Dashboard({ user, onLogout }) {
                 </div>
               </div>
 
-              <div style={{ padding: "14px", border: "2px solid #2C3540", borderRadius: "10px", backgroundColor: "#DCE7F6" }}>
-                <strong style={{ color: "#2C3540", display: "block" }}>{t("paymentOption2Title")}</strong>
+              <div style={{ padding: "14px", border: "1px solid var(--line)", borderRadius: "10px", backgroundColor: "var(--cream)" }}>
+                <strong style={{ color: "var(--ink)", display: "block" }}>{t("paymentOption2Title")}</strong>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginTop: "10px" }}>
                   <button
                     type="button"
@@ -2600,9 +2594,9 @@ function Dashboard({ user, onLogout }) {
                 </div>
               </div>
 
-              <div style={{ padding: "14px", border: "2px solid #2C3540", borderRadius: "10px", backgroundColor: "#2C3540", color: "#DCE7F6" }}>
-                <strong style={{ color: "#FFD21F", display: "block" }}>{t("paymentOption3Title")}</strong>
-                <p style={{ margin: "6px 0 10px", fontSize: "13px", color: "#DCE7F6" }}>
+              <div style={{ padding: "14px", border: "1px solid var(--line)", borderRadius: "10px", backgroundColor: "var(--ink)", color: "var(--cream)" }}>
+                <strong style={{ color: "var(--blue)", display: "block" }}>{t("paymentOption3Title")}</strong>
+                <p style={{ margin: "6px 0 10px", fontSize: "13px", color: "var(--cream)" }}>
                   {paymentConfig?.test_mode_available
                     ? t("testModeSectionDesc")
                     : t("testModeUnavailableHint")}
@@ -2627,7 +2621,7 @@ function Dashboard({ user, onLogout }) {
             </div>
 
             {checkoutSessionCreated && !qrPayment && (
-              <p style={{ color: "#2C3540", fontSize: "13px", marginTop: "10px" }}>
+              <p style={{ color: "var(--ink)", fontSize: "13px", marginTop: "10px" }}>
                 A Razorpay Checkout session has been created for this order. Continue with Online Payment for this order.
               </p>
             )}
@@ -2639,11 +2633,11 @@ function Dashboard({ user, onLogout }) {
                 <img
                   src={qrPayment.image_url}
                   alt={`Payment QR for order ${submittedOrder.order_code}`}
-                  style={{ width: "min(280px, 100%)", height: "auto", display: "block", margin: "14px auto", border: "2px solid #2C3540", borderRadius: "12px", backgroundColor: "#DCE7F6" }}
+                  style={{ width: "min(280px, 100%)", height: "auto", display: "block", margin: "14px auto", border: "1px solid var(--line)", borderRadius: "12px", backgroundColor: "var(--cream)" }}
                 />
                 <p><strong>{t("totalLabel")}:</strong> {formatRupees(Number(qrPayment.amount) / 100)}</p>
                 {qrPayment.expires_at && <p>{t("qrExpires")}: {new Date(qrPayment.expires_at).toLocaleString()}</p>}
-                <p style={{ color: "#2C3540", fontWeight: 600 }}>Waiting for payment confirmation… This screen checks automatically every 4 seconds.</p>
+                <p style={{ color: "var(--ink)", fontWeight: 600 }}>Waiting for payment confirmation… This screen checks automatically every 4 seconds.</p>
                 <button type="button" className="secondary-button" onClick={handleCheckQrPayment}>Check Payment Now</button>
                 <button type="button" className="secondary-button" onClick={handleCloseQrPayment} disabled={paymentBusy} style={{ marginLeft: "8px" }}>Cancel QR</button>
               </div>
@@ -2655,7 +2649,7 @@ function Dashboard({ user, onLogout }) {
               </button>
             )}
 
-            <p style={{ color: "#2C3540", fontSize: "13px", marginTop: "14px" }}>
+            <p style={{ color: "var(--ink)", fontSize: "13px", marginTop: "14px" }}>
               {t("walletBalanceLabel")}: {walletBalancePaise !== null ? formatRupees(walletBalancePaise / 100) : "—"}
             </p>
           </>
@@ -2721,203 +2715,47 @@ function Dashboard({ user, onLogout }) {
   // OVERVIEW
   // ==========================================
 
+  function orderList(rows) {
+    return <div className="order-list">{rows.map(order => {
+      const position = queueSummary.my_active_orders?.find(item => item.order_id === order.id)?.queue_position;
+      return <button key={order.id} className="order-row" onClick={()=>setDetailId(order.id)}>
+        <span className="doc-icon"><FileText size={21}/></span>
+        <span className="order-ref"><strong>#{order.order_code || order.id}</strong>
+          <small>{order.created_at && new Date(order.created_at).toLocaleDateString(ta?"ta-IN":"en-IN",{day:"numeric",month:"short",year:"numeric"})}
+          {position>0 && <> · {t("queuePositionLabel")} #{position}</>}</small>
+        </span>
+        <StatusBadge status={order.status}/>
+        <strong>{order.amount_paise != null ? formatRupees(order.amount_paise/100) : "—"}</strong><ChevronRight size={18}/>
+      </button>;
+    })}</div>;
+  }
+
   function renderOverview() {
-    const processingCount = orders.filter(
-      (order) => normalizeStatus(order.status) === "PRINTING"
-    ).length;
-
-    const readyCount = orders.filter(
-      (order) => normalizeStatus(order.status) === "PRINTED — OUT FOR DELIVERY"
-    ).length;
-
-    return (
-      <>
-        <div
-          style={{
-            marginBottom: "18px",
-            padding: "14px 18px",
-            borderRadius: "10px",
-            border: "2px solid #2C3540",
-            backgroundColor: shopOpen ? "#FFD21F" : "#2C3540",
-            color: shopOpen ? "#2C3540" : "#FFD21F",
-            fontWeight: 700,
-          }}
-        >
-          {shopOpen ? t("shopOpenBanner") : t("shopClosedBanner")}
+    const active = orders.filter(o=>["CONFIRMED","PRINTING","PRINTED — OUT FOR DELIVERY"].includes(normalizeStatus(o.status)));
+    return <>
+      <section className="welcome">
+        <div className="welcome-copy">
+          <span className="shop-signal">{shopOpen ? t("shopOpenBanner") : t("shopClosedBanner")}</span>
+          <h2>{t("helloUser")}, {studentName.split(" ")[0]}!</h2>
+          <p>{t("welcomeBannerSub")}</p>
+          <Button variant="accent" onClick={()=>setActivePage("new-order")}>{t("navNewOrder")} <ArrowUpRight size={20}/></Button>
         </div>
-
-        <section className="dashboard-welcome">
-          <div>
-            <p>{t("welcomeBannerTag")}</p>
-            <h1>{t("helloUser")}, {studentName}!</h1>
-            <span>{t("welcomeBannerSub")}</span>
-          </div>
-
-          <div className="welcome-icon">📄</div>
-        </section>
-
-        <section className="dashboard-stats">
-          <article className="stat-card">
-            <span>{t("totalOrdersStat")}</span>
-            <h2>{orders.length}</h2>
-            <p>{t("totalOrdersSub")}</p>
-          </article>
-
-          <article className="stat-card">
-            <span>{t("processingStat")}</span>
-            <h2>{processingCount}</h2>
-            <p>{t("processingSub")}</p>
-          </article>
-
-          <article className="stat-card">
-            <span>{t("readyStat")}</span>
-            <h2>{readyCount}</h2>
-            <p>{t("readySub")}</p>
-          </article>
-        </section>
-
-        <section
-          className="page-card"
-          style={{
-            marginTop: "18px",
-            marginBottom: "18px",
-            border: "2px solid #2C3540",
-            backgroundColor: "#DCE7F6",
-            color: "#2C3540",
-          }}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
-            <div>
-              <h2 style={{ margin: 0 }}>{t("queuePositionLabel")}</h2>
-              <p style={{ margin: "4px 0 0" }}>
-                {queueSummary.active_queue_count} active job(s)
-              </p>
-            </div>
-          </div>
-
-          {Array.isArray(queueSummary.my_active_orders) && queueSummary.my_active_orders.length > 0 && (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginTop: "12px" }}>
-              {queueSummary.my_active_orders.map((q) => (
-                <div
-                  key={q.order_id}
-                  style={{
-                    backgroundColor: "#2C3540",
-                    color: "#DCE7F6",
-                    border: "2px solid #FFD21F",
-                    borderRadius: "10px",
-                    padding: "8px 14px",
-                    fontSize: "13px",
-                  }}
-                >
-                  <strong style={{ color: "#FFD21F" }}>#{q.order_code}</strong> · {translateStatus(q.status)} ·{" "}
-                  {q.queue_position > 0 ? `${t("queuePositionLabel")}: #${q.queue_position}` : t("readyStat")}
-                </div>
-              ))}
-            </div>
-          )}
-
-        </section>
-
-        <section
-          className="page-card"
-          style={{
-            marginTop: "18px",
-            marginBottom: "18px",
-            border: "2px solid #2C3540",
-            backgroundColor: "#DCE7F6",
-            color: "#2C3540",
-          }}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
-            <div>
-              <h2 style={{ margin: 0 }}>{t("walletSectionTitle")}</h2>
-              <p style={{ margin: "4px 0 0" }}>{t("walletSectionSub")}</p>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
-              <div
-                style={{
-                  backgroundColor: "#2C3540",
-                  color: "#FFD21F",
-                  padding: "10px 16px",
-                  borderRadius: "10px",
-                  fontWeight: 800,
-                  fontSize: "18px",
-                }}
-              >
-                {t("walletBalanceLabel")}: {walletBalancePaise !== null ? formatRupees(walletBalancePaise / 100) : "—"}
-              </div>
-              <button
-                type="button"
-                className="primary-button"
-                style={{ marginTop: 0 }}
-                onClick={openAddMoneyModal}
-              >
-                {t("addMoneyBtn")}
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                style={{ marginTop: 0 }}
-                onClick={() => setActivePage("profile")}
-              >
-                {t("viewWalletHistoryBtn")}
-              </button>
-            </div>
-          </div>
-        </section>
-
-        <section className="dashboard-content">
-          <div className="content-heading">
-            <h2>{t("quickActionsTitle")}</h2>
-            <p>{t("quickActionsSub")}</p>
-          </div>
-
-          <div className="quick-actions">
-            <article className="action-card">
-              <div className="action-icon">📤</div>
-              <h3>{t("navNewOrder")}</h3>
-              <p>{t("newOrderSub")}</p>
-
-              <button
-                type="button"
-                disabled={!shopOpen}
-                onClick={() => {
-                  resetOrderForm();
-                  setActivePage("new-order");
-                }}
-              >
-                {shopOpen ? t("createPrintOrderBtn") : t("shopClosed")}
-              </button>
-            </article>
-
-            <article className="action-card">
-              <div className="action-icon">📋</div>
-              <h3>{t("navMyOrders")}</h3>
-              <p>{t("myOrdersSub")}</p>
-
-              <button
-                type="button"
-                onClick={() => setActivePage("orders")}
-              >
-                {t("viewOrdersBtn")}
-              </button>
-            </article>
-          </div>
-        </section>
-
-        <section
-          className="page-card"
-          style={{
-            marginTop: "18px",
-            border: "2px solid #2C3540",
-            backgroundColor: "#DCE7F6",
-            color: "#2C3540",
-          }}
-        >
-          <p style={{ margin: "8px 0 0", fontSize: "12px", fontWeight: 600 }}>{t("privacyRetentionNotice")}</p>
-        </section>
-      </>
-    );
+        <PrintArt/>
+      </section>
+      <section className="summary">
+        <button onClick={()=>setActivePage("wallet")}><Wallet/><span>{t("walletBalanceLabel")}</span>
+          <b>{walletBalancePaise===null?"—":formatRupees(walletBalancePaise/100)}</b></button>
+        <button onClick={()=>{setFilter("");setQuery("");setActivePage("orders");}}><Layers/><span>{ta?"செயலில்":"Active orders"}</span><b>{ordersLoading?"…":active.length}</b></button>
+        <button onClick={()=>setActivePage("notifications")}><Bell/><span>{ta?"படிக்காதவை":"Unread"}</span><b>{unreadNotificationsCount}</b></button>
+      </section>
+      <section className="page-card recent">
+        <div className="row-heading"><h2>{ta?"சமீபத்திய ஆர்டர்கள்":"Recent orders"}</h2>
+          <button onClick={()=>{setQuery("");setFilter("");setActivePage("orders");}}>{ta?"அனைத்தும்":"View all"} <ChevronRight size={16}/></button></div>
+        {ordersError ? <p role="alert">{ordersError}</p> : orders.length ? orderList(orders.slice(0,5)) :
+          ordersLoading ? <Skeleton/> : <EmptyState>{t("noOrdersYetTitle")}</EmptyState>}
+      </section>
+      <p className="privacy">{t("privacyRetentionNotice")}</p>
+    </>;
   }
 
   // ==========================================
@@ -3037,8 +2875,8 @@ function Dashboard({ user, onLogout }) {
 
                 <p style={{
                   marginBottom: 0,
-                  color: "#2C3540",
-                  backgroundColor: entry.printer === "Colour" ? "#FFD21F" : "#DCE7F6",
+                  color: "var(--ink)",
+                  backgroundColor: entry.printer === "Colour" ? "var(--blue)" : "var(--cream)",
                   padding: "2px 6px",
                   borderRadius: "4px",
                   fontWeight: 700,
@@ -3116,7 +2954,7 @@ function Dashboard({ user, onLogout }) {
           </p>
 
           <div style={{
-            borderTop: "1px solid #2C3540",
+            borderTop: "1px solid var(--line)",
             marginTop: "14px",
             paddingTop: "12px",
           }}>
@@ -3162,7 +3000,7 @@ function Dashboard({ user, onLogout }) {
           </div>
 
           <div style={{
-            borderTop: "1px solid #2C3540",
+            borderTop: "1px solid var(--line)",
             marginTop: "12px",
             paddingTop: "12px",
             display: "flex",
@@ -3173,8 +3011,8 @@ function Dashboard({ user, onLogout }) {
             <strong>{t("totalLabel")}</strong>
 
             <strong style={{
-              color: "#2C3540",
-              backgroundColor: "#FFD21F",
+              color: "var(--ink)",
+              backgroundColor: "var(--blue)",
               padding: "4px 10px",
               borderRadius: "6px",
               fontSize: "20px",
@@ -3228,7 +3066,7 @@ function Dashboard({ user, onLogout }) {
           disabled={busy}
           onClick={() => openLocalPreview(item)}
         >
-          👁 Preview Original Document
+          <Eye size={18}/> {t("previewDocBtn")}
         </button>
 
         {orderStep === "customize" && (
@@ -3263,22 +3101,7 @@ function Dashboard({ user, onLogout }) {
                 </select>
               </div>
 
-              <div className="form-field">
-                <label>{t("finishingLabel")}</label>
 
-                <select
-                  value={item.finishing}
-                  onChange={(e) =>
-                    updateDocument(item.id, "finishing", e.target.value)
-                  }
-                >
-                  <option value="None">{t("finishing_none")} - ₹{activeRates?.finishing?.none ?? 0}</option>
-                  <option value="Single staple">{t("finishing_single_staple")} - ₹{activeRates?.finishing?.single_staple ?? 0}</option>
-                  <option value="Three staples">{t("finishing_three_staples")} - ₹{activeRates?.finishing?.three_staples ?? 5}</option>
-                  <option value="Soft binding">{t("finishing_soft_binding")} - ₹{activeRates?.finishing?.soft_binding ?? 30}</option>
-                  <option value="Spiral binding">{t("finishing_spiral_binding")} - ₹{activeRates?.finishing?.spiral_binding ?? 60}</option>
-                </select>
-              </div>
 
               <div className="form-field">
                 <label>{t("printingSidesLabel")}</label>
@@ -3318,9 +3141,9 @@ function Dashboard({ user, onLogout }) {
                 marginTop: "16px",
                 padding: "14px",
                 borderRadius: "10px",
-                border: "2px solid #2C3540",
-                backgroundColor: "#DCE7F6",
-                color: "#2C3540",
+                border: "1px solid var(--line)",
+                backgroundColor: "var(--cream)",
+                color: "var(--ink)",
               }}
             >
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "10px" }}>
@@ -3354,9 +3177,9 @@ function Dashboard({ user, onLogout }) {
                 marginTop: "16px",
                 padding: "16px",
                 borderRadius: "12px",
-                border: "2px solid #2C3540",
-                backgroundColor: "#DCE7F6",
-                color: "#2C3540",
+                border: "1px solid var(--line)",
+                backgroundColor: "var(--cream)",
+                color: "var(--ink)",
                 display: "grid",
                 gap: "14px",
               }}
@@ -3371,9 +3194,9 @@ function Dashboard({ user, onLogout }) {
                         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
                           <span
                             style={{
-                              backgroundColor: "#FFD21F",
-                              color: "#2C3540",
-                              border: "1px solid #2C3540",
+                              backgroundColor: "var(--blue)",
+                              color: "var(--ink)",
+                              border: "1px solid var(--line)",
                               padding: "6px 12px",
                               borderRadius: "8px",
                               fontWeight: 800,
@@ -3418,7 +3241,7 @@ function Dashboard({ user, onLogout }) {
                 </div>
               )}
 
-              <div style={{ display: "grid", gap: "10px", padding: "12px", borderRadius: "10px", border: "1px solid #2C3540", backgroundColor: "#DCE7F6" }}>
+              <div style={{ display: "grid", gap: "10px", padding: "12px", borderRadius: "10px", border: "1px solid var(--line)", backgroundColor: "var(--cream)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
                   <div>
                     <label style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 800, cursor: "pointer" }}>
@@ -3449,23 +3272,23 @@ function Dashboard({ user, onLogout }) {
                       {t("blankBackPreviewTitle")}
                     </strong>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "12px" }}>
-                      <div style={{ padding: "10px", borderRadius: "8px", border: "2px solid #2C3540", backgroundColor: "#DCE7F6", textAlign: "center" }}>
+                      <div style={{ padding: "10px", borderRadius: "8px", border: "1px solid var(--line)", backgroundColor: "var(--cream)", textAlign: "center" }}>
                         <svg viewBox="0 0 120 156" width="96" height="124" aria-label={t("blankBackFrontLabel")}>
-                          <rect x="2" y="2" width="116" height="152" rx="4" fill="#DCE7F6" stroke="#2C3540" strokeWidth="2" />
-                          <rect x="12" y="12" width="96" height="132" fill="none" stroke="#2C3540" strokeWidth="2" />
-                          <rect x="22" y="24" width="60" height="8" fill="#2C3540" />
-                          <rect x="22" y="40" width="76" height="5" fill="#2C3540" />
-                          <rect x="22" y="52" width="70" height="5" fill="#2C3540" />
-                          <rect x="22" y="64" width="76" height="5" fill="#2C3540" />
-                          <rect x="22" y="84" width="44" height="10" fill="#FFD21F" stroke="#2C3540" strokeWidth="1" />
+                          <rect x="2" y="2" width="116" height="152" rx="4" fill="var(--cream)" stroke="var(--ink)" strokeWidth="2" />
+                          <rect x="12" y="12" width="96" height="132" fill="none" stroke="var(--ink)" strokeWidth="2" />
+                          <rect x="22" y="24" width="60" height="8" fill="var(--ink)" />
+                          <rect x="22" y="40" width="76" height="5" fill="var(--ink)" />
+                          <rect x="22" y="52" width="70" height="5" fill="var(--ink)" />
+                          <rect x="22" y="64" width="76" height="5" fill="var(--ink)" />
+                          <rect x="22" y="84" width="44" height="10" fill="var(--blue)" stroke="var(--ink)" strokeWidth="1" />
                         </svg>
                         <p style={{ margin: "6px 0 0", fontSize: "12px", fontWeight: 700 }}>{t("blankBackFrontLabel")}</p>
                       </div>
-                      <div style={{ padding: "10px", borderRadius: "8px", border: "2px solid #2C3540", backgroundColor: "#DCE7F6", textAlign: "center" }}>
+                      <div style={{ padding: "10px", borderRadius: "8px", border: "1px solid var(--line)", backgroundColor: "var(--cream)", textAlign: "center" }}>
                         <svg viewBox="0 0 120 156" width="96" height="124" aria-label={t("blankBackReverseLabel")}>
-                          <rect x="2" y="2" width="116" height="152" rx="4" fill="#DCE7F6" stroke="#2C3540" strokeWidth="2" />
-                          <rect x="12" y="12" width="96" height="132" fill="none" stroke="#2C3540" strokeWidth="2" />
-                          <rect x="34" y="68" width="52" height="16" rx="4" fill="#FFD21F" stroke="#2C3540" strokeWidth="1" />
+                          <rect x="2" y="2" width="116" height="152" rx="4" fill="var(--cream)" stroke="var(--ink)" strokeWidth="2" />
+                          <rect x="12" y="12" width="96" height="132" fill="none" stroke="var(--ink)" strokeWidth="2" />
+                          <rect x="34" y="68" width="52" height="16" rx="4" fill="var(--blue)" stroke="var(--ink)" strokeWidth="1" />
                         </svg>
                         <p style={{ margin: "6px 0 0", fontSize: "12px", fontWeight: 700 }}>{t("blankBackReverseLabel")}</p>
                       </div>
@@ -3606,7 +3429,24 @@ function Dashboard({ user, onLogout }) {
             </button>
           </>
         )}
+        {orderStep === "finishing" && (
+              <div className="form-field">
+                <label>{t("finishingLabel")}</label>
 
+                <select
+                  value={item.finishing}
+                  onChange={(e) =>
+                    updateDocument(item.id, "finishing", e.target.value)
+                  }
+                >
+                  <option value="None">{t("finishing_none")} - {formatRupees(activeRates?.finishing?.none ?? 0)}</option>
+                  <option value="Single staple">{t("finishing_single_staple")} - {formatRupees(activeRates?.finishing?.single_staple ?? 0)}</option>
+                  <option value="Three staples">{t("finishing_three_staples")} - {formatRupees(activeRates?.finishing?.three_staples ?? 5)}</option>
+                  <option value="Soft binding">{t("finishing_soft_binding")} - {formatRupees(activeRates?.finishing?.soft_binding ?? 30)}</option>
+                  <option value="Spiral binding">{t("finishing_spiral_binding")} - {formatRupees(activeRates?.finishing?.spiral_binding ?? 60)}</option>
+                </select>
+              </div>
+        )}
         {orderStep === "review" && (
           <div style={{ marginTop: "16px" }}>
             <p>
@@ -3679,9 +3519,9 @@ function Dashboard({ user, onLogout }) {
               marginBottom: "18px",
               padding: "14px 18px",
               borderRadius: "10px",
-              border: "2px solid #2C3540",
-              backgroundColor: "#2C3540",
-              color: "#FFD21F",
+              border: "1px solid var(--line)",
+              backgroundColor: "var(--ink)",
+              color: "var(--blue)",
               fontWeight: 700,
             }}
           >
@@ -3689,44 +3529,21 @@ function Dashboard({ user, onLogout }) {
           </div>
         )}
 
-        <div className="content-heading">
-          <h2>{t("newOrderHeading")}</h2>
-
-          <p>{t("newOrderSub")}</p>
-        </div>
-
-        <div
-          style={{
-            margin: "14px 0 18px",
-            padding: "12px 14px",
-            borderRadius: "10px",
-            border: "1px solid #2C3540",
-            backgroundColor: "#DCE7F6",
-            fontSize: "13px",
-          }}
-        >
-          <strong>{t("activeRatesLabel")}:</strong>{" "}
-          A4 {t("bw")} ₹{activeRates?.printing?.A4?.bw?.single ?? 2}/₹{activeRates?.printing?.A4?.bw?.double ?? 3} ·{" "}
-          A4 {t("colour")} ₹{activeRates?.printing?.A4?.colour?.single ?? 10}/₹{activeRates?.printing?.A4?.colour?.double ?? 15} ·{" "}
-          A3 {t("bw")} ₹{activeRates?.printing?.A3?.bw?.single ?? 5}/₹{activeRates?.printing?.A3?.bw?.double ?? 7} ·{" "}
-          A3 {t("colour")} ₹{activeRates?.printing?.A3?.colour?.single ?? 20}/₹{activeRates?.printing?.A3?.colour?.double ?? 30}
-          <div style={{ marginTop: "4px", fontSize: "12px" }}>{t("privacyRetentionNotice")}</div>
-        </div>
-
-        <div
-          className="order-steps"
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: "10px",
-            marginBottom: "24px",
-          }}
-        >
-          <span className="selected-file">{t("step1Label")}</span>
-          <span className="selected-file">{t("step2Label")}</span>
-          <span className="selected-file">{t("step3Label")}</span>
-          <span className="selected-file">{t("step4Label")}</span>
-        </div>
+        <ol className="steps">
+          {(ta ? ["பதிவேற்றம்","அமைப்பு","பைண்டிங்","சரிபார்","செலுத்து"] : ["Upload","Settings","Finishing","Review","Pay"]).map((label,i)=>{
+            const step = ["select","customize","finishing","review","submitted"].indexOf(orderStep);
+            return <li key={label} aria-current={step===i?"step":undefined} className={i<step?"done":""}><b>{i+1}</b>{label}</li>;
+          })}
+        </ol>
+        <details className="rates">
+          <summary>{t("activeRatesLabel")}</summary>
+          <p>{t("singleSidedLabel")} / {t("doubleSidedLabel")}</p>
+          {["A4","A3"].flatMap(size=>["bw","colour"].map(mode=>{
+            const rate=activeRates.printing[size][mode];
+            return <div className="row-heading" key={size+mode}><span>{size} {t(mode)}</span><b>{formatRupees(rate.single)} / {formatRupees(rate.double)}</b></div>;
+          }))}
+          <small>{t("privacyRetentionNotice")}</small>
+        </details>
 
         {orderStep === "select" && (
           <div className="form-field">
@@ -3735,7 +3552,7 @@ function Dashboard({ user, onLogout }) {
             </label>
 
             <div className="upload-area">
-              <span className="upload-icon">📄</span>
+              <CloudUpload size={42}/>
               <h3>{t("selectDocsTitle")}</h3>
 
               <p>{t("supportedFormatsLabel")}</p>
@@ -3799,7 +3616,11 @@ function Dashboard({ user, onLogout }) {
               </div>
             )}
 
-            {orderStep === "customize" && (
+            {orderStep === "customize" && <div className="step-actions">
+              <Button disabled={busy} onClick={()=>setOrderStep("finishing")}>{t("finishingLabel")} <ChevronRight size={18}/></Button>
+              <Button variant="soft" disabled={busy} onClick={()=>setOrderStep("select")}>{t("backToDocsBtn")}</Button>
+            </div>}
+            {orderStep === "finishing" && (
               <>
                 <div
                   className="form-field"
@@ -3834,11 +3655,11 @@ function Dashboard({ user, onLogout }) {
                 <button
                   type="button"
                   className="secondary-button"
-                  onClick={() => setOrderStep("select")}
+                  onClick={()=>setOrderStep("customize")}
                   style={{ marginLeft: "10px" }}
                   disabled={busy}
                 >
-                  {t("backToDocsBtn")}
+                  {t("editSettingsBtn")}
                 </button>
               </>
             )}
@@ -3890,12 +3711,12 @@ function Dashboard({ user, onLogout }) {
                         style={{
                           marginTop: "20px",
                           padding: "22px",
-                          backgroundColor: "#DCE7F6",
-                          border: "2px solid #2C3540",
+                          backgroundColor: "var(--cream)",
+                          border: "1px solid var(--line)",
                         }}
                       >
                         <p style={{
-                          color: "#2C3540",
+                          color: "var(--ink)",
                           marginBottom: "8px",
                         }}>
                           {t("totalDocsLabel")}: {documents.length} · {t("blankBackFinalPagesLabel")}: {pricing.totalPrintablePages}
@@ -3907,7 +3728,7 @@ function Dashboard({ user, onLogout }) {
                           justifyContent: "space-between",
                           flexWrap: "wrap",
                           gap: "12px",
-                          color: "#2C3540",
+                          color: "var(--ink)",
                           margin: 0,
                         }}>
                           <span>{t("grandTotalLabel")}</span>
@@ -3961,11 +3782,11 @@ function Dashboard({ user, onLogout }) {
                 style={{
                   marginTop: "22px",
                   padding: "24px",
-                  border: "2px solid #2C3540",
-                  backgroundColor: "#DCE7F6",
+                  border: "1px solid var(--line)",
+                  backgroundColor: "var(--cream)",
                 }}
               >
-                <h2 style={{ color: "#2C3540" }}>
+                <h2 style={{ color: "var(--ink)" }}>
                   {t("orderSubmittedTitle")}
                 </h2>
 
@@ -3977,8 +3798,8 @@ function Dashboard({ user, onLogout }) {
                   </p>
 
                   <h2 style={{
-                    color: "#2C3540",
-                    backgroundColor: "#FFD21F",
+                    color: "var(--ink)",
+                    backgroundColor: "var(--blue)",
                     display: "inline-block",
                     padding: "4px 12px",
                     borderRadius: "8px",
@@ -4053,6 +3874,9 @@ function Dashboard({ user, onLogout }) {
   // ==========================================
 
   function renderOrders() {
+    const match = query.trim().toLowerCase();
+    const filtered = orders.filter(o=>(!filter || normalizeStatus(o.status)===filter) &&
+      [o.order_code, ...(o.order_files || []).map(f=>f.original_filename)].some(v=>String(v??"").toLowerCase().includes(match)));
     return (
       <section className="page-card">
         <div className="content-heading">
@@ -4060,7 +3884,14 @@ function Dashboard({ user, onLogout }) {
           <p>{t("myOrdersSub")}</p>
         </div>
 
-        {ordersLoading && <p>{t("loadingOrders")}</p>}
+        <div className="order-tools">
+          <Input placeholder={ta?"ஆர்டர் எண் அல்லது கோப்பு":"Order number or filename"} value={query} onChange={e=>setQuery(e.target.value)}/>
+          <select aria-label={t("statusLabel")} value={filter} onChange={e=>setFilter(e.target.value)}>
+            <option value="">{ta?"அனைத்து நிலைகளும்":"All statuses"}</option>
+            {["DRAFT","CONFIRMED","PRINTING","PRINTED — OUT FOR DELIVERY","COLLECTED"].map(s=><option key={s} value={s}>{translateStatus(s)}</option>)}
+          </select>
+        </div>
+        {ordersLoading && !orders.length && <Skeleton/>}
 
         {ordersError && (
           <p className="form-message">{ordersError}</p>
@@ -4073,9 +3904,9 @@ function Dashboard({ user, onLogout }) {
               marginBottom: "18px",
               padding: "16px",
               borderRadius: "12px",
-              border: "2px solid #2C3540",
-              backgroundColor: "#FFD21F",
-              color: "#2C3540",
+              border: "1px solid var(--line)",
+              backgroundColor: "var(--blue)",
+              color: "var(--ink)",
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
@@ -4094,8 +3925,8 @@ function Dashboard({ user, onLogout }) {
               {recentPaymentAlert.otp && (
                 <div
                   style={{
-                    backgroundColor: "#2C3540",
-                    color: "#FFD21F",
+                    backgroundColor: "var(--ink)",
+                    color: "var(--blue)",
                     padding: "8px 14px",
                     borderRadius: "8px",
                     fontWeight: 800,
@@ -4123,7 +3954,7 @@ function Dashboard({ user, onLogout }) {
 
         {!ordersLoading && orders.length === 0 && (
           <div className="empty-state">
-            <div>📋</div>
+            <ClipboardList size={32}/>
             <h3>{t("noOrdersYetTitle")}</h3>
             <p>{t("noOrdersYetSub")}</p>
 
@@ -4140,7 +3971,15 @@ function Dashboard({ user, onLogout }) {
           </div>
         )}
 
-        {!ordersLoading && orders.map((order) => {
+        {orders.length>0 && !filtered.length && <EmptyState>{t("noSearchMatch")}</EmptyState>}
+        {orderList(filtered)}
+        <p className="privacy">{t("privacyRetentionNotice")}</p>
+      </section>
+    );
+  }
+
+  function renderDetail(order) {
+    if (!order) return null;
           const isSimulated =
             Boolean(order.is_simulated) ||
             order.payment_method === "TEST_MODE" ||
@@ -4157,19 +3996,16 @@ function Dashboard({ user, onLogout }) {
             normalizeStatus(order.status) === "COLLECTED";
 
           return (
-            <article
-              key={order.id}
-              className="order-preview"
-              style={{ marginBottom: "18px" }}
-            >
+            <Sheet title={t("orderLabel")+" #"+order.order_code} onClose={()=>setDetailId(null)}>
+              <article className="order-detail">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                <h3 style={{ margin: 0 }}>{t("orderLabel")}: {order.order_code}</h3>
+                <StatusBadge status={order.status}/>
                 {isSimulated && (
                   <span
                     style={{
-                      backgroundColor: "#FFD21F",
-                      color: "#2C3540",
-                      border: "1px solid #2C3540",
+                      backgroundColor: "var(--blue)",
+                      color: "var(--ink)",
+                      border: "1px solid var(--line)",
                       borderRadius: "999px",
                       padding: "4px 10px",
                       fontSize: "12px",
@@ -4181,10 +4017,7 @@ function Dashboard({ user, onLogout }) {
                 )}
               </div>
 
-              <p>
-                <strong>{t("statusLabel")}:</strong>{" "}
-                {getStatusLabel(order.status)}
-              </p>
+
 
               <p>
                 <strong>{t("paymentLabel")}:</strong>{" "}
@@ -4205,20 +4038,7 @@ function Dashboard({ user, onLogout }) {
                 {order.order_files?.length || 0}
               </p>
 
-              {normalizeStatus(order.status) === "DRAFT" &&
-                order.payment_status !== "paid" &&
-                order.payment_status !== "simulated" && (
-                  <div style={{ margin: "10px 0 14px" }}>
-                    <button
-                      type="button"
-                      className="primary-button"
-                      style={{ marginTop: 0 }}
-                      onClick={() => resumeDraftOrderPayment(order)}
-                    >
-                      {t("completePaymentBtn")}
-                    </button>
-                  </div>
-                )}
+
 
               {(order.payment_status === "paid" || order.payment_status === "simulated") &&
                 !order.otp_verified_at &&
@@ -4227,8 +4047,8 @@ function Dashboard({ user, onLogout }) {
                     {orderOtps[order.id] ? (
                       <div
                         style={{
-                          backgroundColor: "#2C3540",
-                          color: "#FFD21F",
+                          backgroundColor: "var(--ink)",
+                          color: "var(--blue)",
                           padding: "8px 14px",
                           borderRadius: "8px",
                           fontWeight: 800,
@@ -4251,39 +4071,6 @@ function Dashboard({ user, onLogout }) {
                   </div>
                 )}
 
-              {canViewBill && (
-                <div style={{ margin: "10px 0 14px", display: "flex", flexWrap: "wrap", gap: "10px" }}>
-                  <button
-                    type="button"
-                    className="primary-button"
-                    style={{ marginTop: 0 }}
-                    onClick={() => openOrderBill(order.id)}
-                  >
-                    {t("viewBillBtn")}
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    style={{ marginTop: 0 }}
-                    onClick={() => handleReorderSettings(order)}
-                  >
-                    ↻ {t("reorderBtn")}
-                  </button>
-                </div>
-              )}
-
-              {!canViewBill && (
-                <div style={{ margin: "10px 0 14px" }}>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    style={{ marginTop: 0 }}
-                    onClick={() => handleReorderSettings(order)}
-                  >
-                    ↻ {t("reorderBtn")}
-                  </button>
-                </div>
-              )}
 
               {order.order_files?.map((file) => (
                 <div
@@ -4321,7 +4108,7 @@ function Dashboard({ user, onLogout }) {
                       style={{ marginTop: 0 }}
                       onClick={() => openDocumentPreview(file)}
                     >
-                      👁 {t("previewDocBtn")}
+                      <Eye size={18}/> {t("previewDocBtn")}
                     </button>
 
                     <button
@@ -4356,14 +4143,58 @@ function Dashboard({ user, onLogout }) {
                   </div>
                 </div>
               ))}
-            </article>
-          );
-        })}
+              </article>
+              <div className="detail-actions">
+              {normalizeStatus(order.status) === "DRAFT" &&
+                order.payment_status !== "paid" &&
+                order.payment_status !== "simulated" && (
+                  <div style={{ margin: "10px 0 14px" }}>
+                    <button
+                      type="button"
+                      className="primary-button"
+                      style={{ marginTop: 0 }}
+                      onClick={() => resumeDraftOrderPayment(order)}
+                    >
+                      {t("completePaymentBtn")}
+                    </button>
+                  </div>
+                )}
+              {canViewBill && (
+                <div style={{ margin: "10px 0 14px", display: "flex", flexWrap: "wrap", gap: "10px" }}>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    style={{ marginTop: 0 }}
+                    onClick={() => openOrderBill(order.id)}
+                  >
+                    {t("viewBillBtn")}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    style={{ marginTop: 0 }}
+                    onClick={() => {setDetailId(null);handleReorderSettings(order);}}
+                  >
+                    ↻ {t("reorderBtn")}
+                  </button>
+                </div>
+              )}
 
-        <p style={{ marginTop: "16px", fontSize: "12px", fontWeight: 600 }}>
-          {t("privacyRetentionNotice")}
-        </p>
-      </section>
+              {!canViewBill && (
+                <div style={{ margin: "10px 0 14px" }}>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    style={{ marginTop: 0 }}
+                    onClick={() => {setDetailId(null);handleReorderSettings(order);}}
+                  >
+                    ↻ {t("reorderBtn")}
+                  </button>
+                </div>
+              )}
+
+              </div>
+            </Sheet>
     );
   }
 
@@ -4386,7 +4217,7 @@ function Dashboard({ user, onLogout }) {
           position: "fixed",
           inset: 0,
           zIndex: 9999,
-          backgroundColor: "#2C3540",
+          backgroundColor: "var(--ink)",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -4398,12 +4229,12 @@ function Dashboard({ user, onLogout }) {
           aria-modal="true"
           aria-label={t("documentPreviewTitle")}
           style={{
-            backgroundColor: "#DCE7F6",
+            backgroundColor: "var(--cream)",
             width: "100%",
             maxWidth: "1050px",
-            height: "90vh",
+            height: "90dvh",
             borderRadius: "14px",
-            border: "2px solid #FFD21F",
+            border: "2px solid var(--blue)",
             display: "flex",
             flexDirection: "column",
             overflow: "hidden",
@@ -4415,17 +4246,17 @@ function Dashboard({ user, onLogout }) {
             justifyContent: "space-between",
             alignItems: "center",
             gap: "12px",
-            borderBottom: "2px solid #2C3540",
-            backgroundColor: "#DCE7F6",
+            borderBottom: "1px solid var(--line)",
+            backgroundColor: "var(--cream)",
           }}>
             <div style={{ minWidth: 0 }}>
-              <h3 style={{ margin: 0, color: "#2C3540" }}>
+              <h3 style={{ margin: 0, color: "var(--ink)" }}>
                 {t("documentPreviewTitle")}
               </h3>
 
               <p style={{
                 margin: "5px 0 0",
-                color: "#2C3540",
+                color: "var(--ink)",
                 fontSize: "13px",
                 overflowWrap: "anywhere",
               }}>
@@ -4438,13 +4269,13 @@ function Dashboard({ user, onLogout }) {
               onClick={closeDocumentPreview}
               aria-label={t("closePreviewBtn")}
               style={{
-                border: "2px solid #2C3540",
-                backgroundColor: "#FFD21F",
+                border: "1px solid var(--line)",
+                backgroundColor: "var(--blue)",
                 borderRadius: "8px",
                 padding: "9px 14px",
                 fontSize: "20px",
                 cursor: "pointer",
-                color: "#2C3540",
+                color: "var(--ink)",
                 flexShrink: 0,
               }}
             >
@@ -4455,13 +4286,13 @@ function Dashboard({ user, onLogout }) {
           <div style={{
             flex: 1,
             minHeight: 0,
-            backgroundColor: "#DCE7F6",
+            backgroundColor: "var(--cream)",
             display: "flex",
             justifyContent: "center",
             alignItems: "center",
           }}>
             {previewLoading && (
-              <p style={{ color: "#2C3540" }}>
+              <p style={{ color: "var(--ink)" }}>
                 {t("preparingPreviewMsg")}
               </p>
             )}
@@ -4471,7 +4302,7 @@ function Dashboard({ user, onLogout }) {
                 padding: "25px",
                 textAlign: "center",
               }}>
-                <p style={{ color: "#2C3540", fontWeight: 700 }}>
+                <p style={{ color: "var(--ink)", fontWeight: 700 }}>
                   {previewError}
                 </p>
 
@@ -4495,7 +4326,7 @@ function Dashboard({ user, onLogout }) {
                     width: "100%",
                     height: "100%",
                     border: "none",
-                    backgroundColor: "#DCE7F6",
+                    backgroundColor: "var(--cream)",
                   }}
                 />
               )}
@@ -4505,9 +4336,9 @@ function Dashboard({ user, onLogout }) {
             padding: "12px 18px",
             display: "flex",
             justifyContent: "flex-end",
-            borderTop: "2px solid #2C3540",
+            borderTop: "1px solid var(--line)",
             gap: "10px",
-            backgroundColor: "#DCE7F6",
+            backgroundColor: "var(--cream)",
           }}>
             <button
               type="button"
@@ -4551,7 +4382,7 @@ function Dashboard({ user, onLogout }) {
 
         {!notificationsLoading && notifications.length === 0 ? (
           <div className="empty-state">
-            <div>🔔</div>
+            <Bell/>
             <h3>{t("noNotificationsTitle")}</h3>
             <p>{t("noNotificationsSub")}</p>
           </div>
@@ -4563,9 +4394,9 @@ function Dashboard({ user, onLogout }) {
                 style={{
                   padding: "14px",
                   borderRadius: "10px",
-                  border: "2px solid #2C3540",
-                  backgroundColor: notif.is_read ? "#DCE7F6" : "#FFD21F",
-                  color: "#2C3540",
+                  border: "1px solid var(--line)",
+                  backgroundColor: notif.is_read ? "var(--cream)" : "var(--blue)",
+                  color: "var(--ink)",
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
@@ -4637,7 +4468,16 @@ function Dashboard({ user, onLogout }) {
             <span>{t("accountIdLabel")}</span>
             <strong>{user?.id || "—"}</strong>
           </div>
+        </div>
+        <Button variant="soft" onClick={()=>setActivePage("wallet")}><Wallet size={18}/>{t("walletSectionTitle")}</Button>
+        <AccountTools logout={onLogout} help={()=>setActivePage("help")} install={pwaInstallPrompt?handleInstallPwaClick:null}/>
+      </section>
+    );
+  }
 
+  function renderWallet() {
+    return <section className="page-card wallet-page">
+        <div className="balance">
           <div className="profile-field">
             <span>{t("walletBalanceLabel")}</span>
             <strong>{walletBalancePaise !== null ? formatRupees(walletBalancePaise / 100) : "—"}</strong>
@@ -4683,12 +4523,13 @@ function Dashboard({ user, onLogout }) {
                 return (
                   <div
                     key={tx.id}
+                    className="transaction"
                     style={{
                       padding: "12px 14px",
-                      border: "2px solid #2C3540",
+                      border: "1px solid var(--line)",
                       borderRadius: "10px",
-                      backgroundColor: "#DCE7F6",
-                      color: "#2C3540",
+                      backgroundColor: "var(--cream)",
+                      color: "var(--ink)",
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "center",
@@ -4702,9 +4543,9 @@ function Dashboard({ user, onLogout }) {
                         {isSim && (
                           <span
                             style={{
-                              backgroundColor: "#FFD21F",
-                              color: "#2C3540",
-                              border: "1px solid #2C3540",
+                              backgroundColor: "var(--blue)",
+                              color: "var(--ink)",
+                              border: "1px solid var(--line)",
                               borderRadius: "999px",
                               padding: "2px 8px",
                               fontSize: "11px",
@@ -4738,7 +4579,6 @@ function Dashboard({ user, onLogout }) {
           )}
         </div>
       </section>
-    );
   }
 
   function renderHelpSupport() {
@@ -4781,6 +4621,7 @@ function Dashboard({ user, onLogout }) {
 
       case "notifications":
         return renderNotifications();
+      case "wallet": return renderWallet();
 
       case "profile":
         return renderProfile();
@@ -4798,72 +4639,8 @@ function Dashboard({ user, onLogout }) {
   // ==========================================
 
   return (
-    <main className="dashboard">
-      <aside className="dashboard-sidebar">
-        <div className="dashboard-brand">
-          <ZenvovaLogo size={38} />
-        </div>
-
-        <p className="sidebar-label">{t("studentMenu")}</p>
-
-        <nav className="dashboard-nav">
-          {pages.map((page) => (
-            <button
-              key={page.id}
-              type="button"
-              className={`nav-item ${
-                activePage === page.id ? "active" : ""
-              }`}
-              onClick={() => {
-                setActivePage(page.id);
-                setFormMessage("");
-              }}
-            >
-              <span className="nav-icon">{page.icon}</span>
-              {page.label}
-            </button>
-          ))}
-        </nav>
-
-        <button
-          className="logout-button"
-          onClick={onLogout}
-        >
-          ↪ {t("signOutBtn")}
-        </button>
-      </aside>
-
-      <section className="dashboard-main">
-        <header className="dashboard-header">
-          <div>
-            <p className="dashboard-label">{t("studentPortalTitle")}</p>
-            <h2>{pageTitles[activePage]}</h2>
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
-            {pwaInstallPrompt && (
-              <button
-                type="button"
-                className="primary-button"
-                style={{ marginTop: 0, minHeight: "44px" }}
-                onClick={handleInstallPwaClick}
-              >
-                + {t("installPwaBtn")}
-              </button>
-            )}
-
-            <div className="student-profile">
-              <div className="student-avatar">
-                {studentName.charAt(0).toUpperCase()}
-              </div>
-
-              <div>
-                <strong>{studentName}</strong>
-                <p>{user?.email}</p>
-              </div>
-            </div>
-          </div>
-        </header>
+    <AppShell items={pages} active={activePage} title={pageTitle} badge={unreadNotificationsCount} profile={studentName}
+      onNavigate={id=>{setActivePage(id);setFormMessage("");}} logout={onLogout}>
 
         {!isOnline && (
           <div
@@ -4872,9 +4649,9 @@ function Dashboard({ user, onLogout }) {
               marginBottom: "14px",
               padding: "12px 16px",
               borderRadius: "10px",
-              backgroundColor: "#2C3540",
-              color: "#FFD21F",
-              border: "2px solid #FFD21F",
+              backgroundColor: "var(--ink)",
+              color: "var(--blue)",
+              border: "2px solid var(--blue)",
               fontWeight: 800,
             }}
           >
@@ -4889,9 +4666,9 @@ function Dashboard({ user, onLogout }) {
               marginBottom: "16px",
               padding: "14px 16px",
               borderRadius: "12px",
-              backgroundColor: "#FFD21F",
-              color: "#2C3540",
-              border: "2px solid #2C3540",
+              backgroundColor: "var(--blue)",
+              color: "var(--ink)",
+              border: "1px solid var(--line)",
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
@@ -4936,7 +4713,7 @@ function Dashboard({ user, onLogout }) {
         )}
 
         {renderPage()}
-
+        {detailId && renderDetail(orders.find(o=>o.id===detailId))}
         {renderDocumentPreview()}
 
         {addMoneyOpen && (
@@ -4949,7 +4726,7 @@ function Dashboard({ user, onLogout }) {
               position: "fixed",
               inset: 0,
               zIndex: 9998,
-              backgroundColor: "#2C3540",
+              backgroundColor: "var(--ink)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -4961,17 +4738,17 @@ function Dashboard({ user, onLogout }) {
               aria-modal="true"
               aria-label={t("addMoneyModalTitle")}
               style={{
-                backgroundColor: "#DCE7F6",
-                color: "#2C3540",
+                backgroundColor: "var(--cream)",
+                color: "var(--ink)",
                 width: "min(540px, 100%)",
-                maxHeight: "90vh",
+                maxHeight: "90dvh",
                 overflowY: "auto",
                 borderRadius: "14px",
-                border: "2px solid #FFD21F",
+                border: "2px solid var(--blue)",
                 padding: "20px",
               }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", borderBottom: "2px solid #2C3540", paddingBottom: "12px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--line)", paddingBottom: "12px" }}>
                 <h2 style={{ margin: 0 }}>{t("addMoneyModalTitle")}</h2>
                 <button
                   type="button"
@@ -4984,9 +4761,9 @@ function Dashboard({ user, onLogout }) {
                 </button>
               </div>
 
-              <div style={{ marginTop: "14px", padding: "12px 14px", borderRadius: "10px", backgroundColor: "#2C3540", color: "#DCE7F6", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+              <div style={{ marginTop: "14px", padding: "12px 14px", borderRadius: "10px", backgroundColor: "var(--ink)", color: "var(--cream)", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
                 <span>{t("currentBalanceLabel")}</span>
-                <strong style={{ color: "#FFD21F", fontSize: "18px" }}>
+                <strong style={{ color: "var(--blue)", fontSize: "18px" }}>
                   {walletBalancePaise !== null ? formatRupees(walletBalancePaise / 100) : "—"}
                 </strong>
               </div>
@@ -4999,7 +4776,7 @@ function Dashboard({ user, onLogout }) {
                   <img
                     src={addMoneyQr.image_url}
                     alt="Wallet Top-Up Dynamic QR"
-                    style={{ width: "min(250px, 100%)", height: "auto", display: "block", margin: "0 auto 12px", border: "2px solid #2C3540", borderRadius: "10px", backgroundColor: "#DCE7F6" }}
+                    style={{ width: "min(250px, 100%)", height: "auto", display: "block", margin: "0 auto 12px", border: "1px solid var(--line)", borderRadius: "10px", backgroundColor: "var(--cream)" }}
                   />
                   <p style={{ fontWeight: 700, margin: "6px 0" }}>
                     {t("amountToPayLabel")}: {formatRupees(Number(addMoneyQr.amount || 0) / 100)}
@@ -5022,6 +4799,7 @@ function Dashboard({ user, onLogout }) {
                     <label htmlFor="add-money-amount">{t("enterAmountLabel")}</label>
                     <input
                       id="add-money-amount"
+                      inputMode="decimal"
                       type="number"
                       min="1"
                       max="10000"
@@ -5087,9 +4865,9 @@ function Dashboard({ user, onLogout }) {
                             alignItems: "flex-start",
                             padding: "10px 12px",
                             borderRadius: "10px",
-                            border: "2px solid #2C3540",
-                            backgroundColor: addMoneyMethod === methodId ? "#FFD21F" : "#DCE7F6",
-                            color: "#2C3540",
+                            border: "1px solid var(--line)",
+                            backgroundColor: addMoneyMethod === methodId ? "var(--blue)" : "var(--cream)",
+                            color: "var(--ink)",
                             cursor: "pointer",
                           }}
                         >
@@ -5117,9 +4895,9 @@ function Dashboard({ user, onLogout }) {
                   </div>
 
                   {addMoneyMethod === "test_mode" && paymentConfig?.wallet_test_mode_available && (
-                    <div style={{ padding: "12px", borderRadius: "10px", backgroundColor: "#2C3540", color: "#FFD21F", border: "2px solid #FFD21F" }}>
+                    <div style={{ padding: "12px", borderRadius: "10px", backgroundColor: "var(--ink)", color: "var(--blue)", border: "2px solid var(--blue)" }}>
                       <strong style={{ display: "block" }}>{t("walletTestModeBanner")}</strong>
-                      <span style={{ fontSize: "13px", color: "#DCE7F6" }}>{t("walletTestModeConfirmDesc")}</span>
+                      <span style={{ fontSize: "13px", color: "var(--cream)" }}>{t("walletTestModeConfirmDesc")}</span>
                     </div>
                   )}
 
@@ -5140,9 +4918,9 @@ function Dashboard({ user, onLogout }) {
                     marginTop: "14px",
                     padding: "12px",
                     borderRadius: "10px",
-                    border: "2px solid #2C3540",
-                    backgroundColor: addMoneyStatus === "simulated" || addMoneyStatus === "success" ? "#FFD21F" : "#2C3540",
-                    color: addMoneyStatus === "simulated" || addMoneyStatus === "success" ? "#2C3540" : "#FFD21F",
+                    border: "1px solid var(--line)",
+                    backgroundColor: addMoneyStatus === "simulated" || addMoneyStatus === "success" ? "var(--blue)" : "var(--ink)",
+                    color: addMoneyStatus === "simulated" || addMoneyStatus === "success" ? "var(--ink)" : "var(--blue)",
                     fontWeight: 700,
                   }}
                 >
@@ -5175,7 +4953,7 @@ function Dashboard({ user, onLogout }) {
               position: "fixed",
               inset: 0,
               zIndex: 9997,
-              backgroundColor: "#2C3540",
+              backgroundColor: "var(--ink)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -5187,17 +4965,17 @@ function Dashboard({ user, onLogout }) {
               aria-modal="true"
               aria-label={t("completePaymentTitle")}
               style={{
-                backgroundColor: "#DCE7F6",
-                color: "#2C3540",
+                backgroundColor: "var(--cream)",
+                color: "var(--ink)",
                 width: "min(620px, 100%)",
-                maxHeight: "90vh",
+                maxHeight: "90dvh",
                 overflowY: "auto",
                 borderRadius: "14px",
-                border: "2px solid #FFD21F",
+                border: "2px solid var(--blue)",
                 padding: "20px",
               }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", borderBottom: "2px solid #2C3540", paddingBottom: "12px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--line)", paddingBottom: "12px" }}>
                 <h2 style={{ margin: 0 }}>{t("completePaymentTitle")} — {submittedOrder.order_code}</h2>
                 <button
                   type="button"
@@ -5219,8 +4997,7 @@ function Dashboard({ user, onLogout }) {
         <footer className="dashboard-footer">
           {t("portalFooter")}
         </footer>
-      </section>
-    </main>
+    </AppShell>
   );
 }
 

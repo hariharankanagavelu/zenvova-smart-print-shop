@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { supabase } from "./supabaseClient";
 import { useI18n } from "./i18n";
 import BillModal from "./BillModal";
-import ZenvovaLogo from "./ZenvovaLogo";
+import {ArrowRight, ChartColumn, ChevronRight, CircleCheck, Inbox, KeyRound, LayoutDashboard, Printer, Settings, Store, Tags, Truck, UserRound, X} from "lucide-react";
+import {AppShell, Sheet, Button, Input, StatusBadge, Skeleton, EmptyState, Toast, AccountTools} from "./Workspace";
+import DataTable from "./DataTable";
 import "./ShopkeeperDashboard.css";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
@@ -27,7 +29,9 @@ function copyRates(rawRates) {
 }
 
 export default function ShopkeeperDashboard({ user, onLogout }) {
-  const { t, normalizeStatus, translateStatus } = useI18n();
+  const { t, lang, normalizeStatus, translateStatus } = useI18n();
+  const ta=lang==="ta";
+  const [selectedId,setSelectedId]=useState(null);
   const [activeTab, setActiveTab] = useState("overview");
   const [orders, setOrders] = useState([]);
   const [shopOpen, setShopOpen] = useState(true);
@@ -420,11 +424,11 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
           </div>
           <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
             {isSimulated && (
-              <span className="xnv-badge" style={{ backgroundColor: "#FFD21F", color: "#2C3540", border: "1px solid #2C3540" }}>
+              <span className="xnv-badge" style={{ backgroundColor: "var(--blue)", color: "var(--ink)", border: "1px solid var(--line)" }}>
                 {t("testModeBadge")}
               </span>
             )}
-            <span className="xnv-badge">{translateStatus(order.status)}</span>
+            <StatusBadge status={order.status}/>
           </div>
         </div>
 
@@ -548,130 +552,79 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
     );
   }
 
+  const tabs = [
+    ["overview",t("navOverview"),LayoutDashboard],
+    ["new",t("navNewOrders"),Inbox,newOrders.length],
+    ["printing",t("navPrintingQueue"),Printer,printingOrders.length],
+    ["ready",ta?"விநியோகம்":"Out for delivery",Truck,readyOrders.length],
+    ["collected",t("navCollected"),CircleCheck,collectedOrders.length],
+    ["otp",t("navOtpVerification"),KeyRound],
+    ["analytics",t("navAnalytics"),ChartColumn],
+    ["pricing",t("navPricing"),Tags],
+    ["settings",t("navSettings"),Settings],
+    ["profile",t("navProfile"),UserRound],
+  ];
+  const queueTabs=["overview","new","printing","ready","collected"];
+  const isQueue=queueTabs.includes(activeTab);
+  function go(id) {
+    setSelectedId(null);
+    clearOrderSearch();
+    setActiveTab(id);
+    if(id==="otp") searchOrdersForOtp();
+    if(id==="analytics") loadAnalytics();
+  }
+  const code=o=>o.order_code || o.order_number || o.id;
+  const customer=o=>o.student_name || o.student_email || o.student_id || "—";
+  const rupees=o=>Number(o.amount_paise != null ? o.amount_paise/100 : o.total_amount ?? o.amount ?? 0);
+  const term=orderSearchQuery.trim().toLowerCase();
+  const rows=orderSearchResults ?? visibleOrders.filter(o=>!term ||
+    [code(o),customer(o),o.student_email,...(o.order_files||[]).map(f=>f.original_filename)].some(v=>String(v||"").toLowerCase().includes(term)));
+  const selected=rows.find(o=>o.id===selectedId) || orders.find(o=>o.id===selectedId);
+  function quickAction(order){
+    const stage=normalizeStatus(order.status);
+    const ready=stage==="PRINTED — OUT FOR DELIVERY";
+    const paid=["paid","simulated"].includes(order.payment_status);
+    const next=stage==="CONFIRMED"?"PRINTING":stage==="PRINTING"?"PRINTED — OUT FOR DELIVERY":null;
+    if(!paid || (!next && !ready))return <button className="row-link" onClick={()=>setSelectedId(order.id)}>{ta?"விவரம்":"Details"} <ChevronRight size={16}/></button>;
+    return <Button variant="soft" disabled={statusBusyId===order.id} onClick={()=>{
+      if(next) updateOrderStatus(order.id,next);
+      else if(order.otp_verified_at) confirmCollection(order.id);
+      else openOtpModal(order);
+    }}>{statusBusyId===order.id?"…": ready ? (order.otp_verified_at?t("statCollected"):t("navOtpVerification")) :
+      stage==="CONFIRMED"?(ta?"அச்சிடு":"Start print"):(ta?"அச்சிட்டது":"Mark printed")}</Button>;
+  }
+  const columns=[
+    {id:"order",label:t("orderLabel"),value:code,render:o=><button className="row-link" onClick={()=>setSelectedId(o.id)}>#{code(o)} <ChevronRight size={16}/></button>},
+    {id:"customer",label:ta?"மாணவர்":"Student",value:customer},
+    {id:"date",label:t("dateLabel"),value:o=>o.created_at||"",render:o=>o.created_at?new Date(o.created_at).toLocaleString(ta?"ta-IN":"en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}):"—"},
+    {id:"total",label:t("totalLabel"),value:rupees,render:o=><strong>₹{rupees(o).toFixed(2)}</strong>},
+    {id:"status",label:t("statusLabel"),value:o=>normalizeStatus(o.status),render:o=><StatusBadge status={o.status}/>},
+    {id:"next",label:ta?"செயல்":"Next action",render:quickAction}
+  ];
   return (
-    <div className="xnv-shop-shell">
-      <aside className="xnv-shop-sidebar">
-        <div className="xnv-brand">
-          <ZenvovaLogo size={38} subtitle={t("shopkeeperConsole")} />
+    <AppShell shop items={tabs} active={activeTab} title={tabs.find(([id])=>id===activeTab)?.[1]}
+      onNavigate={go} badge={newOrders.length} profile={user?.email} logout={onLogout}
+      toolbar={<form className="counter-search" onSubmit={e=>{
+        if (!isQueue) setActiveTab("overview");
+        handleOrderSearch(e);
+      }}>
+        <Input placeholder={ta?"ஆர்டர் தேடல்":"Search orders"} value={orderSearchQuery}
+          onChange={e=>{setOrderSearchQuery(e.target.value);setOrderSearchResults(null);setOrderSearchError("");}}/>
+        {orderSearchQuery && <button type="button" aria-label={t("clearSearchBtn")} onClick={clearOrderSearch}><X size={16}/></button>}
+        <button aria-label={t("searchOrdersBtn")} disabled={orderSearching}><ArrowRight size={18}/></button>
+      </form>}>
+      {toast && <Toast dismiss={()=>setToast("")}>{toast}</Toast>}
+      {isQueue && <section className="counter-summary">
+        <div className="row-heading"><h2>{ta?"அச்சக நிலை":"Print floor"}</h2>
+          <button onClick={()=>go("settings")} className="availability"><Store size={16}/>{shopOpen?t("shopOpen"):t("shopClosed")}<ChevronRight size={16}/></button>
         </div>
-        <nav className="xnv-shop-nav">
-          {[
-            ["overview", t("navOverview")],
-            ["analytics", t("navAnalytics")],
-            ["new", `${t("navNewOrders")} (${newOrders.length})`],
-            ["printing", `${t("navPrintingQueue")} (${printingOrders.length})`],
-            ["ready", `${t("navReady")} (${readyOrders.length})`],
-            ["otp", t("navOtpVerification")],
-            ["collected", `${t("navCollected")} (${collectedOrders.length})`],
-            ["pricing", t("navPricing")],
-            ["settings", t("navSettings")],
-            ["profile", t("navProfile")],
-          ].map(([id, label]) => (
-            <button
-              key={id}
-              className={`xnv-nav-btn ${activeTab === id ? "active" : ""}`}
-              onClick={() => {
-                setActiveTab(id);
-                if (id === "otp") {
-                  searchOrdersForOtp();
-                } else if (id === "analytics") {
-                  loadAnalytics();
-                }
-              }}
-            >
-              {label}
-            </button>
-          ))}
-          <button className="xnv-nav-btn danger" onClick={onLogout}>
-            {t("navLogout")}
-          </button>
-        </nav>
-      </aside>
-
-      <main className="xnv-shop-main">
-        <header className="xnv-shop-header">
-          <div>
-            <h1>{t("operationsTitle")}</h1>
-            <p className="xnv-muted">{t("signedInAs")}: {user?.email}</p>
-          </div>
-          <div className={`xnv-status-pill ${shopOpen ? "open" : "closed"}`}>
-            {t("shopLabel")}: {shopOpen ? t("shopOpen") : t("shopClosed")}
-          </div>
-        </header>
-
-        {toast && (
-          <div className="xnv-toast" onClick={() => setToast("")}>
-            {toast}
-          </div>
-        )}
-
-        {newOrders.length > 0 && (
-          <div className="xnv-new-alert">
-            <span>🔔 {newOrders.length} {t("newOrdersAlert")}</span>
-            <button
-              type="button"
-              className="xnv-btn danger"
-              onClick={() => {
-                clearOrderSearch();
-                setActiveTab("new");
-              }}
-            >
-              {t("navNewOrders")} ({newOrders.length})
-            </button>
-          </div>
-        )}
-
-        {["overview", "new", "printing", "ready", "collected"].includes(activeTab) && (
-          <section className="xnv-panel">
-            <form className="xnv-search-bar" onSubmit={handleOrderSearch}>
-              <input
-                type="text"
-                placeholder={t("otpSearchPlaceholder")}
-                value={orderSearchQuery}
-                onChange={(e) => {
-                  setOrderSearchQuery(e.target.value);
-                  if (orderSearchError) setOrderSearchError("");
-                }}
-              />
-              <button type="submit" className="xnv-btn primary" disabled={orderSearching}>
-                {orderSearching ? t("searchingOrdersBtn") : t("searchOrdersBtn")}
-              </button>
-              {orderSearchResults !== null && (
-                <button type="button" className="xnv-btn" onClick={clearOrderSearch}>
-                  {t("clearSearchBtn")}
-                </button>
-              )}
-            </form>
-            {orderSearchError && (
-              <p style={{ marginTop: "8px", fontWeight: 700 }}>{orderSearchError}</p>
-            )}
-          </section>
-        )}
-
-        {activeTab === "overview" && orderSearchResults === null && (
-          <section className="xnv-stats-grid">
-            <div className="xnv-stat-card">
-              <span>{t("navNewOrders")}</span>
-              <strong>{newOrders.length}</strong>
-            </div>
-            <div className="xnv-stat-card">
-              <span>{t("statPrinting")}</span>
-              <strong>{printingOrders.length}</strong>
-            </div>
-            <div className="xnv-stat-card">
-              <span>{t("statReady")}</span>
-              <strong>{readyOrders.length}</strong>
-            </div>
-            <div className="xnv-stat-card">
-              <span>{t("statCollected")}</span>
-              <strong>{collectedOrders.length}</strong>
-            </div>
-            <div className="xnv-stat-card">
-              <span>{t("statAvailability")}</span>
-              <strong>{shopOpen ? t("shopOpen") : t("shopClosed")}</strong>
-            </div>
-          </section>
-        )}
+        <div className="lanes">
+          {tabs.filter(([id])=>id!=="overview" && queueTabs.includes(id)).map(([id,label,Icon,count])=>
+            <button key={id} onClick={()=>go(id)} aria-pressed={id===activeTab}>
+              <Icon size={20}/><span>{label}</span><strong>{count}</strong>
+            </button>)}
+        </div>
+      </section>}
 
         {activeTab === "analytics" && (
           <section className="xnv-panel" style={{ display: "grid", gap: "18px" }}>
@@ -704,7 +657,7 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
                   type="date"
                   value={dateFrom}
                   onChange={(e) => setDateFrom(e.target.value)}
-                  style={{ minHeight: "44px", padding: "8px 10px", border: "2px solid #2C3540", borderRadius: "8px", backgroundColor: "#DCE7F6", color: "#2C3540" }}
+                  style={{ minHeight: "44px", padding: "8px 10px", border: "1px solid var(--line)", borderRadius: "8px", backgroundColor: "var(--cream)", color: "var(--ink)" }}
                 />
               </label>
               <label style={{ display: "grid", gap: "4px", fontSize: "13px", fontWeight: 700 }}>
@@ -713,7 +666,7 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
                   type="date"
                   value={dateTo}
                   onChange={(e) => setDateTo(e.target.value)}
-                  style={{ minHeight: "44px", padding: "8px 10px", border: "2px solid #2C3540", borderRadius: "8px", backgroundColor: "#DCE7F6", color: "#2C3540" }}
+                  style={{ minHeight: "44px", padding: "8px 10px", border: "1px solid var(--line)", borderRadius: "8px", backgroundColor: "var(--cream)", color: "var(--ink)" }}
                 />
               </label>
               <button type="submit" className="xnv-btn primary" disabled={analyticsLoading}>
@@ -755,10 +708,10 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
                     <span>{t("realRevenueLabel")}</span>
                     <strong>₹{((analytics.summary?.real_revenue_period_paise || 0) / 100).toFixed(2)}</strong>
                   </div>
-                  <div className="xnv-stat-card" style={{ backgroundColor: "#2C3540", color: "#FFD21F" }}>
-                    <span style={{ color: "#DCE7F6" }}>{t("simulatedVolumeLabel")}</span>
+                  <div className="xnv-stat-card" style={{ backgroundColor: "var(--ink)", color: "var(--blue)" }}>
+                    <span style={{ color: "var(--cream)" }}>{t("simulatedVolumeLabel")}</span>
                     <strong>₹{((analytics.summary?.simulated_volume_period_paise || 0) / 100).toFixed(2)}</strong>
-                    <small style={{ color: "#DCE7F6" }}>{analytics.summary?.simulated_orders_count || 0} TEST_MODE</small>
+                    <small style={{ color: "var(--cream)" }}>{analytics.summary?.simulated_orders_count || 0} TEST_MODE</small>
                   </div>
                   <div className="xnv-stat-card">
                     <span>{t("avgOrderValueLabel")}</span>
@@ -811,19 +764,19 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
                         const svgWidth = Math.max(360, trends.length * (barWidth + gap) + 32);
                         return (
                           <svg viewBox={`0 0 ${svgWidth} 170`} width="100%" height="170" role="img" aria-label="Daily revenue chart">
-                            <rect x="0" y="0" width={svgWidth} height="170" fill="#DCE7F6" />
-                            <line x1="16" y1="134" x2={svgWidth - 16} y2="134" stroke="#2C3540" strokeWidth="2" />
+                            <rect x="0" y="0" width={svgWidth} height="170" fill="var(--cream)" />
+                            <line x1="16" y1="134" x2={svgWidth - 16} y2="134" stroke="var(--ink)" strokeWidth="2" />
                             {trends.map((day, idx) => {
                               const barH = Math.max(4, Math.round(((day.real_revenue_paise || 0) / maxVal) * 96));
                               const x = 24 + idx * (barWidth + gap);
                               const y = 134 - barH;
                               return (
                                 <g key={day.date}>
-                                  <rect x={x} y={y} width={barWidth} height={barH} rx="4" fill="#FFD21F" stroke="#2C3540" strokeWidth="2" />
-                                  <text x={x + barWidth / 2} y={y - 6} textAnchor="middle" fill="#2C3540" fontSize="10" fontWeight="700">
+                                  <rect x={x} y={y} width={barWidth} height={barH} rx="4" fill="var(--blue)" stroke="var(--ink)" strokeWidth="2" />
+                                  <text x={x + barWidth / 2} y={y - 6} textAnchor="middle" fill="var(--ink)" fontSize="10" fontWeight="700">
                                     ₹{Math.round((day.real_revenue_paise || 0) / 100)}
                                   </text>
-                                  <text x={x + barWidth / 2} y="152" textAnchor="middle" fill="#2C3540" fontSize="10" fontWeight="700">
+                                  <text x={x + barWidth / 2} y="152" textAnchor="middle" fill="var(--ink)" fontSize="10" fontWeight="700">
                                     {day.label}
                                   </text>
                                 </g>
@@ -844,7 +797,7 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
                     <div style={{ overflowX: "auto", marginTop: "10px" }}>
                       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
                         <thead>
-                          <tr style={{ borderBottom: "2px solid #2C3540", textAlign: "left" }}>
+                          <tr style={{ borderBottom: "1px solid var(--line)", textAlign: "left" }}>
                             <th style={{ padding: "8px" }}>{t("orderCodeLabel")}</th>
                             <th style={{ padding: "8px" }}>{t("statusLabel")}</th>
                             <th style={{ padding: "8px" }}>{t("paymentLabel")}</th>
@@ -854,7 +807,7 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
                         </thead>
                         <tbody>
                           {analytics.recent_verified_transactions.map((tx) => (
-                            <tr key={tx.id} style={{ borderBottom: "1px solid #2C3540" }}>
+                            <tr key={tx.id} style={{ borderBottom: "1px solid var(--line)" }}>
                               <td style={{ padding: "8px", fontWeight: 700 }}>{tx.order_code}</td>
                               <td style={{ padding: "8px" }}>{translateStatus(tx.status)}</td>
                               <td style={{ padding: "8px" }}>{tx.payment_method}</td>
@@ -885,10 +838,10 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
                 style={{
                   flex: "1 1 260px",
                   padding: "10px 12px",
-                  border: "2px solid #2C3540",
+                  border: "1px solid var(--line)",
                   borderRadius: "8px",
-                  backgroundColor: "#DCE7F6",
-                  color: "#2C3540",
+                  backgroundColor: "var(--cream)",
+                  color: "var(--ink)",
                   minHeight: "44px",
                 }}
               />
@@ -1028,30 +981,24 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
             <h2>{t("profileTitle")}</h2>
             <p>{t("authorizedAccount")}: <strong>{user?.email}</strong></p>
             <p>{t("roleLabel")}: <strong>{t("roleValue")}</strong></p>
+            <AccountTools logout={onLogout}/>
           </section>
         )}
 
-        {["overview", "new", "printing", "ready", "collected"].includes(activeTab) && (
-          <section className="xnv-orders-list">
-            {loading && <p>{t("loadingOrders")}</p>}
-            {orderSearchResults !== null ? (
-              orderSearchResults.length === 0 ? (
-                <div className="xnv-panel">
-                  {t("noSearchMatch")} "{orderSearchQuery.trim()}"
-                </div>
-              ) : (
-                orderSearchResults.map((order) => renderOrderCard(order))
-              )
-            ) : (
-              <>
-                {!loading && visibleOrders.length === 0 && (
-                  <div className="xnv-panel">{t("noOrders")}</div>
-                )}
-                {visibleOrders.map((order) => renderOrderCard(order))}
-              </>
-            )}
-          </section>
-        )}
+        {isQueue && <section className="xnv-panel queue">
+          <div className="queue-heading">
+            <h2>{ta?"ஆர்டர் பட்டியல்":"Order queue"} <small>{rows.length}</small></h2>
+            <select aria-label={t("statusLabel")} value={activeTab} onChange={e=>go(e.target.value)}>
+              {tabs.filter(([id])=>queueTabs.includes(id)).map(([id,label])=><option key={id} value={id}>{id==="overview"?(ta?"அனைத்தும்":"All statuses"):label}</option>)}
+            </select>
+          </div>
+          {orderSearchError && <p role="alert">{orderSearchError}</p>}
+          {loading || orderSearching ? <Skeleton/> : !rows.length ? <EmptyState>{orderSearchQuery?t("noSearchMatch"):t("noOrders")}</EmptyState> :
+            <DataTable label={t("navPrintingQueue")} rows={rows} columns={columns}/>}
+        </section>}
+        {selected && <Sheet title={t("orderLabel")+" #"+code(selected)} onClose={()=>setSelectedId(null)}>
+          {renderOrderCard(selected)}
+        </Sheet>}
 
         {otpModalOrder && (
           <div className="xnv-modal-backdrop" onClick={() => !otpModalBusy && setOtpModalOrder(null)}>
@@ -1086,10 +1033,10 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
                   style={{
                     flex: "1 1 180px",
                     padding: "10px 12px",
-                    border: "2px solid #2C3540",
+                    border: "1px solid var(--line)",
                     borderRadius: "8px",
-                    backgroundColor: "#DCE7F6",
-                    color: "#2C3540",
+                    backgroundColor: "var(--cream)",
+                    color: "var(--ink)",
                     minHeight: "44px",
                     fontSize: "16px",
                     fontWeight: 700,
@@ -1134,7 +1081,6 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
         )}
 
         <BillModal bill={activeBill} onClose={() => setActiveBill(null)} />
-      </main>
-    </div>
+    </AppShell>
   );
 }

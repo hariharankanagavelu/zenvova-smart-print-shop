@@ -1,164 +1,21 @@
-.portal-page {
-  min-height: 100vh;
-  background-color: #DCE7F6;
-  color: #2C3540;
-  font-family: inherit;
-}
-
-.portal-header {
-  padding: 20px 7%;
-  border-bottom: 2px solid #FFD21F;
-  background-color: #2C3540;
-  color: #DCE7F6;
-}
-
-.portal-logo {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 19px;
-  font-weight: 800;
-  letter-spacing: 1px;
-  color: #DCE7F6;
-}
-
-.portal-logo span {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  background-color: #FFD21F;
-  color: #2C3540;
-  border: 1px solid #2C3540;
-  font-weight: 800;
-}
-
-.portal-content {
-  max-width: 950px;
-  margin: 0 auto;
-  padding: 56px 20px 30px;
-  text-align: center;
-}
-
-.portal-tag {
-  display: inline-block;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background-color: #2C3540;
-  color: #FFD21F;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 1.5px;
-}
-
-.portal-content h1 {
-  margin: 15px 0 10px;
-  font-size: clamp(28px, 5vw, 42px);
-  font-weight: 800;
-  color: #2C3540;
-}
-
-.portal-description {
-  color: #2C3540;
-  line-height: 1.7;
-  margin-bottom: 36px;
-}
-
-.portal-cards {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
-  text-align: left;
-}
-
-.portal-card {
-  background-color: #DCE7F6;
-  border: 2px solid #2C3540;
-  border-radius: 18px;
-  padding: 28px;
-  color: #2C3540;
-}
-
-.portal-icon {
-  font-size: 34px;
-  margin-bottom: 16px;
-}
-
-.portal-card h2 {
-  font-size: 22px;
-  margin-bottom: 12px;
-  color: #2C3540;
-}
-
-.portal-card p {
-  min-height: 65px;
-  color: #2C3540;
-  font-size: 14px;
-  line-height: 1.7;
-}
-
-.portal-card button {
-  width: 100%;
-  min-height: 46px;
-  padding: 13px;
-  border: 2px solid #2C3540;
-  border-radius: 9px;
-  background-color: #FFD21F;
-  color: #2C3540;
-  font-size: 14px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.shopkeeper-card {
-  background-color: #2C3540;
-  color: #DCE7F6;
-  border-color: #2C3540;
-}
-
-.shopkeeper-card h2,
-.shopkeeper-card p {
-  color: #DCE7F6;
-}
-
-.portal-header-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.portal-install-btn {
-  min-height: 44px;
-  padding: 10px 16px;
-  border-radius: 9px;
-  border: 2px solid #2C3540;
-  background-color: #FFD21F;
-  color: #2C3540;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.portal-footer {
-  margin-top: 56px;
-  color: #2C3540;
-  font-size: 11px;
-  letter-spacing: 1px;
-}
-
-@media (max-width: 650px) {
-  .portal-content {
-    padding-top: 36px;
-  }
-
-  .portal-cards {
-    grid-template-columns: 1fr;
-  }
-
-  .portal-card p {
-    min-height: auto;
-    margin-bottom: 22px;
-  }
+.portal-page{max-width:1340px;margin:auto;padding:12px 5vw;min-height:100dvh;display:flex;flex-direction:column}
+.portal-page header,.portal-content article{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.portal-layout{margin:auto 0;display:grid;gap:24px;padding:20px 0}
+.print-poster,.brand-section{background:var(--ink);color:var(--cream);padding:24px;display:flex;justify-content:space-between;align-items:center;border-radius:var(--large)}
+.print-poster small,.print-poster span{color:var(--blue)}
+.print-poster h1{font-size:clamp(33px,6vw,84px);line-height:1.04;letter-spacing:-.055em;margin-top:12px}
+.press{width:45%;display:block}
+.portal-content h2{margin-bottom:20px;font-size:clamp(23px,3vw,36px)}
+.portal-content article{position:relative;border-top:1px solid var(--line);padding:24px 0;gap:16px}
+.portal-content article div{flex:1}
+.portal-content article p{color:var(--muted);font-size:14px;margin-top:6px}
+.portal-content button{background:var(--blue);border-radius:50%;color:var(--ink)}
+.portal-content button:after{content:"";position:absolute;inset:0}
+.portal-content article:hover button{background:var(--ink);color:var(--cream)}
+.portal-page footer{font-size:12px;text-align:center;color:var(--muted);padding:12px}
+@media(min-width:768px){
+ .portal-layout{grid-template-columns:1.1fr 1fr;align-items:center;gap:7vw}
+ .print-poster{flex-direction:column;gap:30px;align-items:flex-start;padding:4vw}
+ .print-poster .press{width:86%;align-self:center;transform:rotate(-6deg)}
+ .portal-content article{padding:36px 0}.portal-content h3{font-size:21px}
 }

@@ -1,4 +1,4 @@
-const CACHE_NAME = "zenvova-shell-v2";
+const CACHE_NAME = "zenvova-shell-v3";
 const STATIC_ASSETS = [
   "/",
   "/index.html",

@@ -1,6 +1,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
+import { Button } from "./Workspace";
 import Signup from "./signup";
 import Dashboard from "./Dashboard";
 import ShopkeeperDashboard from "./ShopkeeperDashboard";
@@ -12,6 +13,67 @@ import { useI18n } from "./i18n";
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const AUTHORIZED_SHOPKEEPER_EMAIL = "smartxeroxshop1@gmail.com";
+
+function PortalGuard({ userId, email, role, onLogout, children }) {
+  const { t, lang } = useI18n();
+  const [attempt, setAttempt] = useState(0);
+  const [status, setStatus] = useState("checking");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    const timeout = setTimeout(() => {
+      active = false;
+      controller.abort();
+      setStatus("failed");
+    }, 15000);
+
+    async function verify() {
+      if (!role || !userId || !email) return false;
+      const { data, error } = await supabase.auth.getSession();
+      const session = data?.session;
+      if (error || !session?.access_token || session.user.id !== userId || !active) return false;
+      const response = await fetch(`${API_BASE_URL}/${role}/verify`, {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      if (!response.ok) return false;
+      const result = await response.json();
+      const roleAllowed = role === "student"
+        ? ["student", "admin", "test_admin"].includes(result.role)
+        : result.role === "shopkeeper";
+      return result.authorized === true && roleAllowed &&
+        result.email?.trim().toLowerCase() === email;
+    }
+
+    verify().catch(() => false).then((allowed) => {
+      clearTimeout(timeout);
+      if (active) setStatus(allowed ? "verified" : "failed");
+    });
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [attempt, userId, email, role]);
+
+  if (status === "verified") return children;
+  return (
+    <main className="login-page">
+      {status === "checking" ? <p role="status">{t("checkingAccount")}</p> : (
+        <section className="verification-error">
+          <p role="alert">{lang === "ta" ? "கணக்கைச் சரிபார்க்க முடியவில்லை." : "We couldn’t verify access to this portal."}</p>
+          <Button onClick={() => {
+            setStatus("checking");
+            setAttempt((value) => value + 1);
+          }}>{lang === "ta" ? "மீண்டும் முயற்சி" : "Retry"}</Button>
+          <Button onClick={onLogout}>{lang === "ta" ? "வெளியேறு" : "Sign out"}</Button>
+        </section>
+      )}
+    </main>
+  );
+}
 
 function App() {
   const { t } = useI18n();
@@ -193,21 +255,7 @@ function App() {
         signedInUser?.app_metadata?.role === "shopkeeper" ||
         signedInEmail === AUTHORIZED_SHOPKEEPER_EMAIL;
 
-      let studentAllowed = !isShopkeeper;
-      if (studentAllowed && data?.session?.access_token) {
-        try {
-          const studentVerifyRes = await fetch(`${API_BASE_URL}/student/verify`, {
-            headers: {
-              Authorization: `Bearer ${data.session.access_token}`,
-            },
-          });
-          studentAllowed = studentVerifyRes.ok;
-        } catch {
-          studentAllowed = !isShopkeeper;
-        }
-      }
-
-      if (!studentAllowed) {
+      if (isShopkeeper) {
         rejectingUnauthorizedRef.current = "student";
         await supabase.auth.signOut();
         setLoggedInUser(null);
@@ -258,21 +306,7 @@ function App() {
         signedInUser?.app_metadata?.role === "shopkeeper" &&
         signedInEmail === AUTHORIZED_SHOPKEEPER_EMAIL;
 
-      let serverAuthorized = isShopkeeper;
-      if (serverAuthorized && data?.session?.access_token) {
-        try {
-          const verifyRes = await fetch(`${API_BASE_URL}/shopkeeper/verify`, {
-            headers: {
-              Authorization: `Bearer ${data.session.access_token}`,
-            },
-          });
-          serverAuthorized = verifyRes.ok;
-        } catch {
-          serverAuthorized = isShopkeeper;
-        }
-      }
-
-      if (!serverAuthorized) {
+      if (!isShopkeeper) {
         rejectingUnauthorizedRef.current = "shopkeeper";
         await supabase.auth.signOut();
         setLoggedInUser(null);
@@ -556,9 +590,10 @@ function App() {
 
   // Role-based dashboard
   if (loggedInUser) {
-    const isShopkeeper =
-      loggedInUser?.app_metadata?.role === "shopkeeper" &&
-      (loggedInUser?.email || "").trim().toLowerCase() === AUTHORIZED_SHOPKEEPER_EMAIL;
+    const email = (loggedInUser.email || "").trim().toLowerCase();
+    const shopRole = loggedInUser.app_metadata?.role === "shopkeeper";
+    const shopEmail = email === AUTHORIZED_SHOPKEEPER_EMAIL;
+    const role = shopRole !== shopEmail ? null : shopRole ? "shopkeeper" : "student";
     const handleLogout = async () => {
       const { error } = await supabase.auth.signOut();
       if (error) {
@@ -573,20 +608,13 @@ function App() {
       }
     };
 
-    if (isShopkeeper) {
-      return (
-        <>
-          <LanguageToggle />
-          <ShopkeeperDashboard user={loggedInUser} onLogout={handleLogout} />
-        </>
-      );
-    }
-
     return (
-      <>
-        <LanguageToggle />
-        <Dashboard user={loggedInUser} onLogout={handleLogout} />
-      </>
+      <PortalGuard key={JSON.stringify([loggedInUser.id, email, role])}
+        userId={loggedInUser.id} email={email} role={role} onLogout={handleLogout}>
+        {shopRole
+          ? <ShopkeeperDashboard user={loggedInUser} onLogout={handleLogout} />
+          : <Dashboard user={loggedInUser} onLogout={handleLogout} />}
+      </PortalGuard>
     );
   }
 
