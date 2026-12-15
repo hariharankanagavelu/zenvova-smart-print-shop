@@ -17,19 +17,6 @@ const SUPPORTED_EXTENSIONS = [
   ".xls", ".xlsx", ".jpg", ".jpeg", ".png",
 ];
 
-const MIME_TYPES = {
-  ".pdf": "application/pdf",
-  ".doc": "application/msword",
-  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  ".ppt": "application/vnd.ms-powerpoint",
-  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  ".xls": "application/vnd.ms-excel",
-  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".png": "image/png",
-};
-
 // ==========================================
 // PRINTING PRICE CALCULATOR
 // ==========================================
@@ -80,10 +67,9 @@ function mapFinishingToKey(label) {
   return map[label] || "none";
 }
 
-function calculateDocumentPrice(item, mixedOutput = null, dynamicRates = null, orderTotalPages = null) {
+function calculateDocumentPrice(item, mixedOutput = null, dynamicRates = null) {
   const activePrint = dynamicRates?.printing || PRINT_RATES;
   const activeFinishing = dynamicRates?.finishing;
-  const bulkCfg = dynamicRates?.bulk;
   const rates = activePrint[item.paperSize];
 
   if (!rates) {
@@ -106,24 +92,14 @@ function calculateDocumentPrice(item, mixedOutput = null, dynamicRates = null, o
   }
 
   const isDouble = item.sides === "Double-sided";
-  const bulkThreshold = Number(bulkCfg?.threshold_pages || 100);
-  const effectiveTotalPages = orderTotalPages !== null ? orderTotalPages : Number(item.pageCount || 0) * copies;
-  const bulkActive = Boolean(bulkCfg && effectiveTotalPages > bulkThreshold);
 
   function calculateGroup(pageCount, mode) {
     if (!Number.isInteger(pageCount) || pageCount < 0) {
       throw new Error("Invalid page count.");
     }
 
-    let singleRupees = rates[mode].single;
-    let doubleRupees = rates[mode].double;
-    if (mode === "bw" && bulkActive) {
-      const bulkBw = bulkCfg?.[item.paperSize]?.bw;
-      if (bulkBw && bulkBw.single !== undefined && bulkBw.double !== undefined) {
-        singleRupees = bulkBw.single;
-        doubleRupees = bulkBw.double;
-      }
-    }
+    const singleRupees = rates[mode].single;
+    const doubleRupees = rates[mode].double;
 
     const singleRatePaise = rupeesToPaise(singleRupees);
 
@@ -141,7 +117,7 @@ function calculateDocumentPrice(item, mixedOutput = null, dynamicRates = null, o
     );
   }
 
-  let printingPerCopyPaise = 0;
+  let printingPerCopyPaise;
 
   if (item.printColor === "Mixed") {
     if (!mixedOutput) {
@@ -179,7 +155,6 @@ function calculateDocumentPrice(item, mixedOutput = null, dynamicRates = null, o
     copies,
     total: paiseToRupees(totalPaise),
     totalPaise,
-    bulkActive,
   };
 }
 
@@ -508,8 +483,6 @@ function Dashboard({ user, onLogout }) {
     active_queue_count: 0,
     confirmed_count: 0,
     printing_count: 0,
-    rush_hour: false,
-    estimated_wait_minutes: 0,
     my_active_orders: [],
   });
   const [isOnline, setIsOnline] = useState(
@@ -1741,7 +1714,10 @@ function Dashboard({ user, onLogout }) {
       script.src = "https://checkout.razorpay.com/v1/checkout.js";
       script.async = true;
       script.onload = () => resolve(true);
-      script.onerror = () => reject(new Error("Unable to load Razorpay Checkout. Check your internet connection."));
+      script.onerror = () => {
+        script.remove();
+        reject(new Error("Unable to load Razorpay Checkout. Check your internet connection."));
+      };
       document.body.appendChild(script);
     });
   }
@@ -1793,7 +1769,7 @@ function Dashboard({ user, onLogout }) {
   function openAddMoneyModal() {
     loadShopAndPricingAndConfig();
     loadWalletBalance();
-    setAddMoneyMethod((cur) => (!paymentConfig?.test_mode_available && cur === "test_mode" ? "razorpay_qr" : cur));
+    setAddMoneyMethod((cur) => (!paymentConfig?.wallet_test_mode_available && cur === "test_mode" ? "razorpay_qr" : cur));
     setAddMoneyStatus("idle");
     setAddMoneyMessage("");
     setAddMoneyQr(null);
@@ -1802,8 +1778,9 @@ function Dashboard({ user, onLogout }) {
     setAddMoneyOpen(true);
   }
 
-  function closeAddMoneyModal() {
+  async function closeAddMoneyModal() {
     if (addMoneyBusy || addMoneyStatus === "verifying") return;
+    if (addMoneyQr && !(await handleCloseWalletQr())) return;
     setAddMoneyOpen(false);
     setAddMoneyQr(null);
     setAddMoneyStatus("idle");
@@ -1811,11 +1788,10 @@ function Dashboard({ user, onLogout }) {
   }
 
   function parseValidTopupPaise() {
-    const num = Number(String(addMoneyAmount).trim());
-    if (!Number.isFinite(num) || num < 1 || num > 10000) {
-      return null;
-    }
-    const paise = Math.round((num + Number.EPSILON) * 100);
+    const value = String(addMoneyAmount).trim();
+    if (!/^\d{1,5}(?:\.\d{1,2})?$/.test(value)) return null;
+    const [whole, fraction = ""] = value.split(".");
+    const paise = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
     if (paise < 100 || paise > 1000000) return null;
     return paise;
   }
@@ -1853,8 +1829,8 @@ function Dashboard({ user, onLogout }) {
 
     try {
       if (addMoneyMethod === "test_mode") {
-        if (!paymentConfig?.test_mode_available) {
-          throw new Error(t("testModeUnavailableHint"));
+        if (!paymentConfig?.wallet_test_mode_available) {
+          throw new Error(t("walletTestUnavailable"));
         }
         const res = await paymentApi("/wallet/topup/test-mode", {
           amount_paise: amountPaise,
@@ -1947,7 +1923,6 @@ function Dashboard({ user, onLogout }) {
         setAddMoneyMessage(res.message || t("scanWalletQrHint"));
       }
     } catch (err) {
-      setAddMoneyStatus("failed");
       setAddMoneyMessage(err.message || "Unable to verify QR payment.");
     } finally {
       setAddMoneyBusy(false);
@@ -1963,6 +1938,7 @@ function Dashboard({ user, onLogout }) {
       setAddMoneyStatus("idle");
       setAddMoneyMessage("");
       setAddMoneyAttemptKey(makeTopupKey());
+      return true;
     } catch (err) {
       setAddMoneyMessage(err.message || "Unable to close QR.");
     } finally {
@@ -1991,8 +1967,8 @@ function Dashboard({ user, onLogout }) {
           setAddMoneyStatus("failed");
           setAddMoneyMessage(res.message || "QR expired or closed without verified payment.");
         }
-      } catch {
-        // Keep polling gently
+      } catch (error) {
+        if (!stopped) setAddMoneyMessage(error.message);
       } finally {
         polling = false;
       }
@@ -2366,12 +2342,13 @@ function Dashboard({ user, onLogout }) {
       }
 
       if (result.status === "expired" || result.status === "closed") {
+        setQrPayment(null);
         setPaymentStatus(result.status);
         setPaymentMessage(result.message || "This QR code is no longer active. Create a new QR to try again.");
       }
     } catch (error) {
       // A temporary polling failure should not stop the next check.
-      console.warn("QR payment status check:", error.message);
+      setPaymentMessage(error.message);
     }
   }
 
@@ -2413,11 +2390,12 @@ function Dashboard({ user, onLogout }) {
             false
           );
         } else if (result.status === "expired" || result.status === "closed") {
+          setQrPayment(null);
           setPaymentStatus(result.status);
           setPaymentMessage(result.message || "This QR code is no longer active. Create a new QR to try again.");
         }
       } catch (error) {
-        console.warn("QR payment polling error:", error.message);
+        if (!stopped) setPaymentMessage(error.message);
       } finally {
         checking = false;
       }
@@ -2664,7 +2642,7 @@ function Dashboard({ user, onLogout }) {
                   style={{ width: "min(280px, 100%)", height: "auto", display: "block", margin: "14px auto", border: "2px solid #2C3540", borderRadius: "12px", backgroundColor: "#DCE7F6" }}
                 />
                 <p><strong>{t("totalLabel")}:</strong> {formatRupees(Number(qrPayment.amount) / 100)}</p>
-                {qrPayment.expires_at && <p>Expires: {new Date(qrPayment.expires_at).toLocaleString()}</p>}
+                {qrPayment.expires_at && <p>{t("qrExpires")}: {new Date(qrPayment.expires_at).toLocaleString()}</p>}
                 <p style={{ color: "#2C3540", fontWeight: 600 }}>Waiting for payment confirmation… This screen checks automatically every 4 seconds.</p>
                 <button type="button" className="secondary-button" onClick={handleCheckQrPayment}>Check Payment Now</button>
                 <button type="button" className="secondary-button" onClick={handleCloseQrPayment} disabled={paymentBusy} style={{ marginLeft: "8px" }}>Cancel QR</button>
@@ -2701,15 +2679,12 @@ function Dashboard({ user, onLogout }) {
       return sum + pCount * (Number(doc.copies) || 1);
     }, 0);
 
-    const bulkThreshold = Number(activeRates?.bulk?.threshold_pages || 100);
-    const bulkActive = Boolean(activeRates?.bulk && totalPrintablePages > bulkThreshold);
 
     const items = documents.map((item) => {
       const price = calculateDocumentPrice(
         item,
         mixedOutputs[item.id],
         activeRates,
-        totalPrintablePages
       );
 
       return {
@@ -2731,7 +2706,6 @@ function Dashboard({ user, onLogout }) {
       grandTotal,
       grandTotalPaise,
       totalPrintablePages,
-      bulkActive,
     };
   }
 
@@ -2814,25 +2788,11 @@ function Dashboard({ user, onLogout }) {
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
             <div>
-              <h2 style={{ margin: 0 }}>{t("queuePositionLabel")} &amp; {t("estimatedReadyLabel")}</h2>
+              <h2 style={{ margin: 0 }}>{t("queuePositionLabel")}</h2>
               <p style={{ margin: "4px 0 0" }}>
-                {queueSummary.active_queue_count} active job(s) · {t("estimatedReadyLabel")}:{" "}
-                <strong>{queueSummary.estimated_wait_minutes > 0 ? `~${queueSummary.estimated_wait_minutes} min` : "Ready immediately"}</strong>
+                {queueSummary.active_queue_count} active job(s)
               </p>
             </div>
-            <span
-              style={{
-                backgroundColor: queueSummary.rush_hour ? "#FFD21F" : "#2C3540",
-                color: queueSummary.rush_hour ? "#2C3540" : "#FFD21F",
-                border: "2px solid #2C3540",
-                borderRadius: "999px",
-                padding: "6px 14px",
-                fontWeight: 800,
-                fontSize: "13px",
-              }}
-            >
-              {queueSummary.rush_hour ? t("rushHourActiveBadge") : t("rushHourNormalBadge")}
-            </span>
           </div>
 
           {Array.isArray(queueSummary.my_active_orders) && queueSummary.my_active_orders.length > 0 && (
@@ -2850,15 +2810,12 @@ function Dashboard({ user, onLogout }) {
                   }}
                 >
                   <strong style={{ color: "#FFD21F" }}>#{q.order_code}</strong> · {translateStatus(q.status)} ·{" "}
-                  {q.queue_position > 0 ? `${t("queuePositionLabel")}: #${q.queue_position} (~${q.estimated_minutes} min)` : t("readyStat")}
+                  {q.queue_position > 0 ? `${t("queuePositionLabel")}: #${q.queue_position}` : t("readyStat")}
                 </div>
               ))}
             </div>
           )}
 
-          <p style={{ margin: "12px 0 0", fontSize: "13px", fontWeight: 600 }}>
-            💡 {t("bulkRateNote")}
-          </p>
         </section>
 
         <section
@@ -2957,22 +2914,6 @@ function Dashboard({ user, onLogout }) {
             color: "#2C3540",
           }}
         >
-          <span
-            style={{
-              display: "inline-block",
-              backgroundColor: "#FFD21F",
-              color: "#2C3540",
-              border: "1px solid #2C3540",
-              borderRadius: "999px",
-              padding: "4px 10px",
-              fontSize: "12px",
-              fontWeight: 800,
-              marginBottom: "8px",
-            }}
-          >
-            {t("futureRoadmapTitle")}
-          </span>
-          <p style={{ margin: "4px 0 0", fontSize: "14px" }}>{t("futurePhotoEditorDesc")}</p>
           <p style={{ margin: "8px 0 0", fontSize: "12px", fontWeight: 600 }}>{t("privacyRetentionNotice")}</p>
         </section>
       </>
@@ -3171,7 +3112,7 @@ function Dashboard({ user, onLogout }) {
 
           <p>
             <strong>{t("appliedRateSummaryLabel")}:</strong>{" "}
-            {price.bulkActive && item.printColor !== "Colour" ? t("bulkRateTier") : t("standardRateTier")}
+            {t("standardRateTier")}
           </p>
 
           <div style={{
@@ -3425,27 +3366,9 @@ function Dashboard({ user, onLogout }) {
                 {(() => {
                   try {
                     if (item.pageCount) {
-                      const totalOrderPagesPreview = documents.reduce(
-                        (sum, d) => sum + Number(d.pageCount || 0) * Number(d.copies || 1),
-                        0
-                      );
-                      const est = calculateDocumentPrice(item, mixedOutputs[item.id] || null, activeRates, totalOrderPagesPreview);
+                      const est = calculateDocumentPrice(item, mixedOutputs[item.id] || null, activeRates);
                       return (
                         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-                          {est.bulkActive && item.printColor !== "Colour" && (
-                            <span
-                              style={{
-                                backgroundColor: "#2C3540",
-                                color: "#FFD21F",
-                                padding: "6px 10px",
-                                borderRadius: "999px",
-                                fontSize: "12px",
-                                fontWeight: 800,
-                              }}
-                            >
-                              {t("bulkRateActiveBadge")}
-                            </span>
-                          )}
                           <span
                             style={{
                               backgroundColor: "#FFD21F",
@@ -3787,7 +3710,6 @@ function Dashboard({ user, onLogout }) {
           A4 {t("colour")} ₹{activeRates?.printing?.A4?.colour?.single ?? 10}/₹{activeRates?.printing?.A4?.colour?.double ?? 15} ·{" "}
           A3 {t("bw")} ₹{activeRates?.printing?.A3?.bw?.single ?? 5}/₹{activeRates?.printing?.A3?.bw?.double ?? 7} ·{" "}
           A3 {t("colour")} ₹{activeRates?.printing?.A3?.colour?.single ?? 20}/₹{activeRates?.printing?.A3?.colour?.double ?? 30}
-          <div style={{ marginTop: "6px", fontWeight: 700 }}>{t("bulkRateNote")}</div>
           <div style={{ marginTop: "4px", fontSize: "12px" }}>{t("privacyRetentionNotice")}</div>
         </div>
 
@@ -3979,23 +3901,6 @@ function Dashboard({ user, onLogout }) {
                           {t("totalDocsLabel")}: {documents.length} · {t("blankBackFinalPagesLabel")}: {pricing.totalPrintablePages}
                         </p>
 
-                        {pricing.bulkActive && (
-                          <p
-                            style={{
-                              display: "inline-block",
-                              backgroundColor: "#FFD21F",
-                              color: "#2C3540",
-                              border: "1px solid #2C3540",
-                              borderRadius: "999px",
-                              padding: "4px 10px",
-                              fontSize: "12px",
-                              fontWeight: 800,
-                              marginBottom: "10px",
-                            }}
-                          >
-                            {t("bulkRateActiveBadge")}
-                          </p>
-                        )}
 
                         <h2 style={{
                           display: "flex",
@@ -5089,6 +4994,7 @@ function Dashboard({ user, onLogout }) {
               {addMoneyQr && addMoneyStatus === "qr_waiting" ? (
                 <div style={{ marginTop: "16px", textAlign: "center" }}>
                   <h3 style={{ margin: "0 0 6px" }}>{t("scanWalletQrTitle")}</h3>
+                  {addMoneyQr.expires_at && <p>{t("qrExpires")}: {new Date(addMoneyQr.expires_at).toLocaleString()}</p>}
                   <p style={{ margin: "0 0 12px", fontSize: "13px" }}>{t("scanWalletQrHint")}</p>
                   <img
                     src={addMoneyQr.image_url}
@@ -5119,12 +5025,13 @@ function Dashboard({ user, onLogout }) {
                       type="number"
                       min="1"
                       max="10000"
-                      step="1"
+                      step="0.01"
                       placeholder={t("enterAmountPlaceholder")}
                       value={addMoneyAmount}
                       disabled={addMoneyBusy || addMoneyStatus === "verifying"}
                       onChange={(e) => {
                         setAddMoneyAmount(e.target.value);
+                        setAddMoneyAttemptKey(makeTopupKey());
                         if (addMoneyStatus !== "idle") {
                           setAddMoneyStatus("idle");
                           setAddMoneyMessage("");
@@ -5168,7 +5075,7 @@ function Dashboard({ user, onLogout }) {
                       {[
                         ["razorpay_qr", t("methodQrLabel"), t("methodQrDesc")],
                         ["razorpay_checkout", t("methodRazorpayLabel"), t("methodRazorpayDesc")],
-                        ...(paymentConfig?.test_mode_available
+                        ...(paymentConfig?.wallet_test_mode_available
                           ? [["test_mode", t("methodTestModeLabel"), t("walletTestModeConfirmDesc")]]
                           : []),
                       ].map(([methodId, label, desc]) => (
@@ -5209,7 +5116,7 @@ function Dashboard({ user, onLogout }) {
                     </div>
                   </div>
 
-                  {addMoneyMethod === "test_mode" && paymentConfig?.test_mode_available && (
+                  {addMoneyMethod === "test_mode" && paymentConfig?.wallet_test_mode_available && (
                     <div style={{ padding: "12px", borderRadius: "10px", backgroundColor: "#2C3540", color: "#FFD21F", border: "2px solid #FFD21F" }}>
                       <strong style={{ display: "block" }}>{t("walletTestModeBanner")}</strong>
                       <span style={{ fontSize: "13px", color: "#DCE7F6" }}>{t("walletTestModeConfirmDesc")}</span>

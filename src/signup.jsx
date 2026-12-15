@@ -3,7 +3,8 @@ import { useState } from "react";
 import { supabase } from "./supabaseClient";
 import { useI18n } from "./i18n";
 import LanguageToggle from "./LanguageToggle";
-import "./Signup.css";
+import ZenvovaLogo from "./ZenvovaLogo";
+import "./signup.css";
 
 function Signup({ onBack }) {
   const { t } = useI18n();
@@ -64,6 +65,7 @@ function Signup({ onBack }) {
       <LanguageToggle />
       <div className="signup-container">
         <form className="signup-form" onSubmit={handleSignup}>
+          <ZenvovaLogo size={54} />
           <h1>{t("signupTitle")}</h1>
           <p>{t("signupSubtitle")}</p>
 

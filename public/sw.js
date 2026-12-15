@@ -1,16 +1,14 @@
-const CACHE_NAME = "zenvova-shell-v1";
+const CACHE_NAME = "zenvova-shell-v2";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
   "/manifest.webmanifest",
   "/offline.html",
-  "/favicon.svg",
   "/favicon-32x32.png",
   "/apple-touch-icon.png",
   "/icon-192x192.png",
   "/icon-512x512.png",
-  "/logo-zenvova.svg",
-  "/logo-zenvova.png",
+  "/zenvova-white.png",
 ];
 
 // Authenticated, payment, OTP, PDF, and API endpoints MUST NEVER be cached.
@@ -71,7 +69,6 @@ self.addEventListener("fetch", (event) => {
   // Static app assets: stale-while-revalidate within same origin
   if (
     url.pathname.startsWith("/assets/") ||
-    url.pathname.startsWith("/tech/") ||
     url.pathname.startsWith("/screenshots/") ||
     STATIC_ASSETS.includes(url.pathname)
   ) {

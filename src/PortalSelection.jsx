@@ -4,14 +4,6 @@ import { useI18n } from "./i18n";
 import LanguageToggle from "./LanguageToggle";
 import ZenvovaLogo from "./ZenvovaLogo";
 
-const TECH_STACK = [
-  { name: "React", role: "Mobile-First UI", logo: "/tech/react.svg" },
-  { name: "FastAPI", role: "API & PDF Pipeline", logo: "/tech/fastapi.svg" },
-  { name: "Supabase", role: "Auth, PostgreSQL & Storage", logo: "/tech/supabase.svg" },
-  { name: "Razorpay", role: "Online & Dynamic QR", logo: "/tech/razorpay.svg" },
-  { name: "LibreOffice", role: "Document Conversion", logo: "/tech/libreoffice.svg" },
-];
-
 function PortalSelection({ onSelectStudent, onSelectShopkeeper }) {
   const { t } = useI18n();
   const [installPrompt, setInstallPrompt] = useState(null);
@@ -75,28 +67,6 @@ function PortalSelection({ onSelectStudent, onSelectShopkeeper }) {
               <button type="button" onClick={onSelectShopkeeper}>{t("continueAsShopkeeper")}</button>
             </article>
           </div>
-
-          <section className="portal-showcase">
-            <h2>{t("showcaseTechTitle")}</h2>
-            <div className="portal-tech-grid">
-              {TECH_STACK.map((tech) => (
-                <div key={tech.name} className="portal-tech-card">
-                  <div className="portal-tech-logo-box">
-                    <img src={tech.logo} alt={`${tech.name} official logo`} width={32} height={32} />
-                  </div>
-                  <strong>{tech.name}</strong>
-                  <span>{tech.role}</span>
-                </div>
-              ))}
-            </div>
-            <div className="portal-arch-card">
-              <img
-                src="/architecture-zenvova.svg"
-                alt="ZENVOVA Printing System Architecture Diagram"
-                className="portal-arch-img"
-              />
-            </div>
-          </section>
 
           <footer className="portal-footer">{t("portalFooter")}</footer>
         </section>

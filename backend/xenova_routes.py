@@ -1,3 +1,4 @@
+from payment_checks import captured_qr_payment, check_checkout_order, qr_creation_error, qr_state
 import copy
 import os
 import uuid
@@ -6,12 +7,6 @@ from typing import Any, Callable
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
-
-DEFAULT_BULK_PRICING: dict[str, Any] = {
-    "threshold_pages": 100,
-    "A4": {"bw": {"single": 1.5, "double": 2.0}},
-    "A3": {"bw": {"single": 0.75, "double": 1.0}},
-}
 
 DEFAULT_PRICING_RATES: dict[str, Any] = {
     "printing": {
@@ -31,7 +26,6 @@ DEFAULT_PRICING_RATES: dict[str, Any] = {
         "soft_binding": 30.0,
         "spiral_binding": 60.0,
     },
-    "bulk": copy.deepcopy(DEFAULT_BULK_PRICING),
 }
 
 SHARED_STATUSES = (
@@ -89,24 +83,6 @@ def rupees_dict_to_paise(rates: dict[str, Any]) -> tuple[dict[str, Any], dict[st
     return printing_paise, finishing_paise
 
 
-def extract_bulk_paise(rates: dict[str, Any] | None) -> dict[str, Any]:
-    bulk = (rates or {}).get("bulk") if isinstance(rates, dict) else None
-    if not isinstance(bulk, dict):
-        bulk = DEFAULT_BULK_PRICING
-    threshold = int(bulk.get("threshold_pages") or 100)
-    a4_bw = ((bulk.get("A4") or {}).get("bw")) or DEFAULT_BULK_PRICING["A4"]["bw"]
-    a4_single_paise = int(round(float(a4_bw.get("single", 1.5)) * 100))
-    a4_double_paise = int(round(float(a4_bw.get("double", 2.0)) * 100))
-    a3_bw = ((bulk.get("A3") or {}).get("bw")) or {}
-    a3_single_paise = int(round(float(a3_bw["single"]) * 100)) if "single" in a3_bw else int(round(a4_single_paise / 2))
-    a3_double_paise = int(round(float(a3_bw["double"]) * 100)) if "double" in a3_bw else int(round(a4_double_paise / 2))
-    return {
-        "threshold_pages": threshold,
-        "A4": {"bw": {"single": a4_single_paise, "double": a4_double_paise}},
-        "A3": {"bw": {"single": a3_single_paise, "double": a3_double_paise}},
-    }
-
-
 def is_shop_open_safe(supabase_admin: Any) -> bool:
     try:
         res = supabase_admin.table("shop_settings").select("is_open").eq("id", "default").limit(1).execute()
@@ -124,8 +100,7 @@ def get_active_pricing_data(supabase_admin: Any) -> dict[str, Any]:
         rows = getattr(res, "data", None) or []
         if rows and rows[0].get("rates"):
             merged_rates = copy.deepcopy(rows[0]["rates"])
-            if "bulk" not in merged_rates:
-                merged_rates["bulk"] = copy.deepcopy(DEFAULT_BULK_PRICING)
+            merged_rates = {key: merged_rates[key] for key in ("printing", "finishing")}
             return {
                 "rates": merged_rates,
                 "updated_at": rows[0].get("updated_at"),
@@ -165,7 +140,7 @@ def validate_pricing_rates(rates: dict[str, Any]) -> dict[str, Any]:
                     num = float(val)
                 except (TypeError, ValueError):
                     raise HTTPException(status_code=400, detail=f"Invalid price for {paper} {ptype} {side}.")
-                if num < 0 or num > 10000:
+                if not 0 <= num <= 10000:
                     raise HTTPException(status_code=400, detail=f"Price out of range for {paper} {ptype} {side}.")
                 cleaned_printing[paper][ptype][side] = round_paise(num)
 
@@ -176,32 +151,11 @@ def validate_pricing_rates(rates: dict[str, Any]) -> dict[str, Any]:
             num = float(val)
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail=f"Invalid finishing price for {key}.")
-        if num < 0 or num > 10000:
+        if not 0 <= num <= 10000:
             raise HTTPException(status_code=400, detail=f"Finishing price out of range for {key}.")
         cleaned_finishing[key] = round_paise(num)
 
-    raw_bulk = rates.get("bulk")
-    if isinstance(raw_bulk, dict):
-        threshold = int(raw_bulk.get("threshold_pages") or 100)
-        if threshold < 1 or threshold > 10000:
-            raise HTTPException(status_code=400, detail="Bulk threshold pages must be between 1 and 10000.")
-        a4_raw = ((raw_bulk.get("A4") or {}).get("bw")) or DEFAULT_BULK_PRICING["A4"]["bw"]
-        try:
-            a4_s = round_paise(float(a4_raw["single"]))
-            a4_d = round_paise(float(a4_raw["double"]))
-        except (KeyError, TypeError, ValueError):
-            raise HTTPException(status_code=400, detail="Invalid bulk A4 B&W rates.")
-        if a4_s < 0 or a4_d < 0:
-            raise HTTPException(status_code=400, detail="Bulk rates cannot be negative.")
-        cleaned_bulk = {
-            "threshold_pages": threshold,
-            "A4": {"bw": {"single": a4_s, "double": a4_d}},
-            "A3": {"bw": {"single": round_paise(a4_s / 2.0), "double": round_paise(a4_d / 2.0)}},
-        }
-    else:
-        cleaned_bulk = copy.deepcopy(DEFAULT_BULK_PRICING)
-
-    return {"printing": cleaned_printing, "finishing": cleaned_finishing, "bulk": cleaned_bulk}
+    return {"printing": cleaned_printing, "finishing": cleaned_finishing}
 
 
 def ensure_order_bill(
@@ -402,7 +356,7 @@ class TestModePaymentRequest(BaseModel):
 
 
 class WalletTopupCreateRequest(BaseModel):
-    amount_paise: int
+    amount_paise: int = Field(strict=True, ge=100, le=1000000)
     idempotency_key: str
 
 
@@ -414,6 +368,15 @@ class WalletTopupVerifyCheckoutRequest(BaseModel):
 
 class WalletTopupQrActionRequest(BaseModel):
     qr_code_id: str
+
+
+def wallet_test_enabled(user) -> bool:
+    # Simulated credits share the wallet ledger. Restrict to designated test accounts.
+    return (
+        os.getenv("WALLET_TEST_MODE", "false").lower() == "true"
+        and os.getenv("RAZORPAY_KEY_ID", "").startswith("rzp_test_")
+        and (getattr(user, "app_metadata", None) or {}).get("role") in ("admin", "test_admin")
+    )
 
 
 def register_xenova_routes(
@@ -428,7 +391,6 @@ def register_xenova_routes(
     get_authenticated_student: Callable,
     get_authenticated_shopkeeper: Callable,
     get_authenticated_test_admin: Callable,
-    is_shopkeeper_user: Callable | None = None,
     get_student_order: Callable,
     safe_generate_collection_otp: Callable,
     calculate_saved_order_total: Callable,
@@ -539,26 +501,15 @@ def register_xenova_routes(
     @app.get("/payment/config")
     def get_payment_config(authorization: str | None = Header(default=None)):
         test_flag = _is_payment_test_mode_enabled()
-        user_authorized_for_test = False
-        if test_flag and authorization:
-            scheme, _, token = authorization.partition(" ")
-            if scheme.lower() == "bearer" and token.strip():
-                try:
-                    resp = supabase_admin.auth.get_user(token.strip())
-                    user = resp.user if resp else None
-                    if user:
-                        if callable(is_shopkeeper_user):
-                            user_authorized_for_test = not is_shopkeeper_user(user)
-                        else:
-                            app_role = (getattr(user, "app_metadata", None) or {}).get("role")
-                            user_authorized_for_test = app_role != "shopkeeper"
-                except Exception:
-                    user_authorized_for_test = False
+        user = None
+        if authorization:
+            user = get_authenticated_student(get_authenticated_user(authorization))
 
         return {
             "real_payment_enabled": True,
             "test_mode_enabled": test_flag,
-            "test_mode_available": bool(test_flag and user_authorized_for_test),
+            "test_mode_available": bool(test_flag and user),
+            "wallet_test_mode_available": bool(user and wallet_test_enabled(user)),
             "pay_at_shop_enabled": False,
         }
 
@@ -831,12 +782,18 @@ def register_xenova_routes(
         order = rows[0]
         current_status = normalize_order_status(order.get("status"))
 
-        if order.get("payment_status") not in ("paid", "simulated") and current_status == "DRAFT":
+        if order.get("payment_status") not in ("paid", "simulated"):
             raise HTTPException(
                 status_code=400,
                 detail="Unpaid draft orders cannot be moved into printing or delivery.",
             )
 
+        if current_status != target_status and {
+            "CONFIRMED": "PRINTING",
+            "PRINTING": "PRINTED — OUT FOR DELIVERY",
+            "PRINTED — OUT FOR DELIVERY": "COLLECTED",
+        }.get(current_status) != target_status:
+            raise HTTPException(409, "Invalid order status transition.")
         if target_status == "COLLECTED" and not order.get("otp_verified_at"):
             raise HTTPException(
                 status_code=400,
@@ -1103,6 +1060,11 @@ def register_xenova_routes(
             raise HTTPException(status_code=400, detail="A valid transaction idempotency key is required.")
         return amount_paise, clean_key
 
+    @app.get("/wallet")
+    def get_wallet(user=Depends(get_authenticated_student)):
+        wallet = _ensure_student_wallet_row(str(user.id))
+        return {"success": True, "simulation_mode": wallet_test_enabled(user), "wallet": wallet}
+
     def _ensure_student_wallet_row(student_id: str) -> dict[str, Any]:
         try:
             rpc_res = supabase_admin.rpc("wallet_get_or_create", {"p_student_id": student_id}).execute()
@@ -1130,32 +1092,7 @@ def register_xenova_routes(
         scoped_idem_key: str,
         description: str,
     ) -> dict[str, Any]:
-        wallet = _ensure_student_wallet_row(student_id)
-        wallet_id = str(wallet.get("id") or "")
-
-        # 1. Pre-check wallet_transactions for idempotency
-        try:
-            existing_tx = (
-                supabase_admin
-                .table("wallet_transactions")
-                .select("id,amount_paise,balance_after_paise,source,created_at,description,idempotency_key")
-                .eq("wallet_id", wallet_id)
-                .eq("idempotency_key", scoped_idem_key)
-                .limit(1)
-                .execute()
-            )
-            existing_rows = getattr(existing_tx, "data", None) or []
-            if existing_rows:
-                refreshed = _ensure_student_wallet_row(student_id)
-                return {
-                    "wallet": refreshed,
-                    "transaction": existing_rows[0],
-                    "already_credited": True,
-                }
-        except Exception:
-            pass
-
-        # 2. Prefer atomic wallet_credit_topup RPC (from 002_wallet_topups.sql)
+        # Require atomic wallet_credit_topup RPC (from 002_wallet_topups.sql)
         try:
             rpc_res = supabase_admin.rpc(
                 "wallet_credit_topup",
@@ -1168,93 +1105,20 @@ def register_xenova_routes(
                 },
             ).execute()
             rpc_data = getattr(rpc_res, "data", None)
-            if isinstance(rpc_data, dict):
-                refreshed = _ensure_student_wallet_row(student_id)
+            if isinstance(rpc_data, dict) and rpc_data.get("transaction_id"):
+                if rpc_data.get("amount_paise") != amount_paise or rpc_data.get("source") != source:
+                    raise HTTPException(409, "This transaction key was used for another top-up.")
+                # Use the committed result directly. A second request can fail after credit.
                 return {
-                    "wallet": refreshed,
+                    "wallet": {"id": rpc_data["wallet_id"], "balance_paise": rpc_data["balance_paise"]},
                     "transaction_id": rpc_data.get("transaction_id"),
                     "already_credited": bool(rpc_data.get("already_credited", False)),
                 }
-        except Exception as exc:
-            err_lower = str(exc).lower()
-            if "could not find" not in err_lower and "does not exist" not in err_lower and "schema cache" not in err_lower:
-                # Re-check whether concurrent duplicate succeeded
-                try:
-                    dup_check = (
-                        supabase_admin.table("wallet_transactions")
-                        .select("id,amount_paise,balance_after_paise")
-                        .eq("wallet_id", wallet_id)
-                        .eq("idempotency_key", scoped_idem_key)
-                        .limit(1)
-                        .execute()
-                    )
-                    if getattr(dup_check, "data", None):
-                        return {"wallet": _ensure_student_wallet_row(student_id), "already_credited": True}
-                except Exception:
-                    pass
-                raise HTTPException(status_code=500, detail="Unable to credit student wallet.") from exc
-
-        # 3. Pre-migration fallback for TEST_MODE using existing wallet_credit_simulated RPC
-        if source == "TEST_MODE":
-            try:
-                sim_res = supabase_admin.rpc(
-                    "wallet_credit_simulated",
-                    {
-                        "p_student_id": student_id,
-                        "p_amount_paise": amount_paise,
-                        "p_idempotency_key": scoped_idem_key,
-                        "p_description": description,
-                    },
-                ).execute()
-                refreshed = _ensure_student_wallet_row(student_id)
-                return {
-                    "wallet": refreshed,
-                    "result": getattr(sim_res, "data", None),
-                    "already_credited": False,
-                }
-            except Exception as sim_exc:
-                if "duplicate" in str(sim_exc).lower() or "already" in str(sim_exc).lower() or "unique" in str(sim_exc).lower():
-                    return {"wallet": _ensure_student_wallet_row(student_id), "already_credited": True}
-                raise HTTPException(status_code=500, detail="Unable to record Test Mode wallet credit.") from sim_exc
-
-        # 4. Pre-migration optimistic fallback for verified Razorpay/QR credits
-        current_balance = int(wallet.get("balance_paise") or 0)
-        new_balance = current_balance + amount_paise
-        now_iso = datetime.now(timezone.utc).isoformat()
-        try:
-            upd = (
-                supabase_admin
-                .table("student_wallets")
-                .update({"balance_paise": new_balance, "updated_at": now_iso})
-                .eq("id", wallet_id)
-                .eq("balance_paise", current_balance)
-                .execute()
-            )
-            if not getattr(upd, "data", None):
-                raise HTTPException(status_code=409, detail="Wallet balance updated concurrently. Please retry.")
-            tx_ins = supabase_admin.table("wallet_transactions").insert({
-                "wallet_id": wallet_id,
-                "transaction_type": "credit",
-                "source": source,
-                "amount_paise": amount_paise,
-                "balance_after_paise": new_balance,
-                "transaction_status": "completed",
-                "idempotency_key": scoped_idem_key,
-                "description": description,
-            }).execute()
-            tx_rows = getattr(tx_ins, "data", None) or []
-            refreshed = _ensure_student_wallet_row(student_id)
-            return {
-                "wallet": refreshed,
-                "transaction": tx_rows[0] if tx_rows else None,
-                "already_credited": False,
-            }
         except HTTPException:
             raise
         except Exception as exc:
-            if "duplicate" in str(exc).lower() or "unique" in str(exc).lower():
-                return {"wallet": _ensure_student_wallet_row(student_id), "already_credited": True}
-            raise HTTPException(status_code=500, detail="Unable to record verified wallet credit.") from exc
+            raise HTTPException(status_code=503, detail="Wallet credit unavailable. Check the wallet RPC and permissions.") from exc
+        raise HTTPException(status_code=502, detail="Invalid wallet credit response.")
 
     def _record_topup_session_safe(payload: dict[str, Any]) -> None:
         try:
@@ -1271,15 +1135,17 @@ def register_xenova_routes(
         except Exception:
             pass
 
+    @app.post("/wallet/simulated-topup", include_in_schema=False)
     @app.post("/wallet/topup/test-mode")
     def wallet_topup_test_mode(
         payload: WalletTopupCreateRequest,
         user=Depends(get_authenticated_student),
     ):
-        if not _is_payment_test_mode_enabled():
+        get_authenticated_test_admin(user)
+        if not wallet_test_enabled(user):
             raise HTTPException(
                 status_code=403,
-                detail="Payment Test Mode is disabled in this environment.",
+                detail="Wallet Test Mode is disabled.",
             )
 
         amount_paise, clean_key = _validate_topup_amount_and_key(payload.amount_paise, payload.idempotency_key)
@@ -1317,6 +1183,7 @@ def register_xenova_routes(
             "credited": True,
             "already_credited": bool(credit_res.get("already_credited", False)),
             "simulated": True,
+            "simulation_mode": True,
             "payment_method": "TEST_MODE",
             "label": "Test Credit — Not Real Money",
             "message": "TEST MODE — SIMULATED PAYMENT: Test credit added to wallet (not real money).",
@@ -1351,10 +1218,7 @@ def register_xenova_routes(
         except Exception as exc:
             raise HTTPException(status_code=502, detail="Unable to initiate Razorpay Checkout top-up.") from exc
 
-        rzp_order_id = rzp_order.get("id")
-        if not rzp_order_id:
-            raise HTTPException(status_code=502, detail="Razorpay returned an invalid order.")
-
+        rzp_order_id = check_checkout_order(rzp_order, amount_paise)
         _record_topup_session_safe({
             "student_id": student_id,
             "wallet_id": wallet.get("id"),
@@ -1402,7 +1266,12 @@ def register_xenova_routes(
         if notes.get("purpose") != "wallet_topup" or str(notes.get("student_id") or "") != student_id:
             raise HTTPException(status_code=403, detail="This payment session does not belong to your wallet.")
 
-        if payment.get("order_id") != payload.razorpay_order_id:
+        if (
+            payment.get("id") != payload.razorpay_payment_id
+            or payment.get("order_id") != rzp_order.get("id")
+            or rzp_order.get("id") != payload.razorpay_order_id
+            or rzp_order.get("currency") != "INR"
+        ):
             raise HTTPException(status_code=400, detail="Payment order mismatch.")
         if payment.get("currency") != "INR" or str(payment.get("status") or "").lower() != "captured":
             raise HTTPException(status_code=400, detail="Payment has not been captured by Razorpay.")
@@ -1479,7 +1348,7 @@ def register_xenova_routes(
                 },
             })
         except Exception as exc:
-            raise HTTPException(status_code=502, detail="Unable to create Dynamic QR for wallet top-up.") from exc
+            raise qr_creation_error(exc) from exc
 
         qr_id = qr.get("id")
         image_url = qr.get("image_url")
@@ -1522,7 +1391,7 @@ def register_xenova_routes(
 
         try:
             qr = razorpay_client.qrcode.fetch(qr_id)
-            qr_status = str(qr.get("status") or "active").lower()
+            qr_status = qr_state(qr)
             notes = qr.get("notes") if isinstance(qr.get("notes"), dict) else {}
             if notes.get("purpose") != "wallet_topup" or str(notes.get("student_id") or "") != student_id:
                 raise HTTPException(status_code=403, detail="Unauthorized QR top-up check.")
@@ -1539,27 +1408,8 @@ def register_xenova_routes(
         if expected_amount < 100:
             raise HTTPException(status_code=400, detail="Saved QR amount is invalid.")
 
-        verified_payment = None
-        for listed in (payments or []):
-            pid = listed.get("id") if isinstance(listed, dict) else None
-            if not pid:
-                continue
-            try:
-                p_obj = razorpay_client.payment.fetch(pid)
-            except Exception:
-                continue
-            if (
-                str(p_obj.get("status") or "").lower() == "captured"
-                and p_obj.get("currency") == "INR"
-                and int(p_obj.get("amount", -1)) == expected_amount
-                and p_obj.get("qr_code_id") == qr_id
-            ):
-                verified_payment = p_obj
-                break
-
+        verified_payment = captured_qr_payment(razorpay_client, qr_id, payments or [], expected_amount, received_amount)
         if verified_payment:
-            if received_amount != expected_amount:
-                raise HTTPException(status_code=409, detail="QR payment amount is still reconciling. Please retry.")
             payment_id = verified_payment["id"]
             idem_key = f"rzp_wlt_qr_{payment_id}"
             credit_res = _credit_student_wallet_idempotent(
@@ -1770,13 +1620,7 @@ def register_xenova_routes(
         paper_pages = {"A4": 0, "A3": 0}
         mode_pages = {"bw": 0, "color": 0, "mixed": 0}
         sides_docs = {"single": 0, "double": 0}
-        method_breakdown: dict[str, dict[str, Any]] = {}
         daily_map: dict[str, dict[str, Any]] = {}
-        hour_buckets: dict[int, dict[str, Any]] = {
-            h: {"hour": h, "label": f"{h:02d}:00", "orders": 0, "pages": 0}
-            for h in range(24)
-        }
-
         real_total_paise = 0
         real_paid_count = 0
         simulated_total_paise = 0
@@ -1816,13 +1660,7 @@ def register_xenova_routes(
             if real_paid:
                 real_total_paise += amt
                 real_paid_count += 1
-                method_key = str(row.get("payment_method") or "razorpay").upper()
-                entry = method_breakdown.setdefault(
-                    method_key,
-                    {"method": method_key, "count": 0, "amount_paise": 0, "is_simulated": False},
-                )
-                entry["count"] += 1
-                entry["amount_paise"] += amt
+                method_key = str(row.get("payment_method") or "unknown").upper()
                 if len(recent_verified) < 15:
                     recent_verified.append({
                         "id": row.get("id"),
@@ -1837,12 +1675,6 @@ def register_xenova_routes(
             elif simulated and norm_status != "DRAFT":
                 simulated_total_paise += amt
                 simulated_count += 1
-                entry = method_breakdown.setdefault(
-                    "TEST_MODE",
-                    {"method": "TEST_MODE", "count": 0, "amount_paise": 0, "is_simulated": True},
-                )
-                entry["count"] += 1
-                entry["amount_paise"] += amt
                 if len(recent_simulated) < 10:
                     recent_simulated.append({
                         "id": row.get("id"),
@@ -1875,13 +1707,8 @@ def register_xenova_routes(
                 elif simulated:
                     day_entry["simulated_paise"] += amt
 
-                hr = created_ist.hour
-                hour_buckets[hr]["orders"] += 1
-                hour_buckets[hr]["pages"] += order_pages
 
         daily_trends = [daily_map[k] for k in sorted(daily_map.keys())[-14:]]
-        active_hours = [b for b in hour_buckets.values() if b["orders"] > 0]
-        busiest_bucket = max(active_hours, key=lambda b: (b["orders"], b["pages"]), default=None)
         avg_real_order_paise = int(round(real_total_paise / real_paid_count)) if real_paid_count > 0 else 0
 
         return {
@@ -1909,10 +1736,7 @@ def register_xenova_routes(
             "paper_breakdown": paper_pages,
             "mode_breakdown": mode_pages,
             "sides_breakdown": sides_docs,
-            "payment_method_breakdown": list(method_breakdown.values()),
             "daily_trends": daily_trends,
-            "peak_hours": active_hours,
-            "busiest_hour": busiest_bucket["label"] if busiest_bucket else None,
             "recent_verified_transactions": recent_verified,
             "recent_simulated_transactions": recent_simulated,
         }
@@ -1949,7 +1773,6 @@ def register_xenova_routes(
                     confirmed_count += 1
 
         total_active = len(active_queue)
-        estimated_wait_minutes = 0 if total_active == 0 else max(5, confirmed_count * 4 + printing_count * 2)
 
         for idx, (row, norm) in enumerate(active_queue, start=1):
             if str(row.get("student_id") or "") == student_id:
@@ -1958,7 +1781,6 @@ def register_xenova_routes(
                     "order_code": row.get("order_code"),
                     "status": norm,
                     "queue_position": idx,
-                    "estimated_minutes": max(3, idx * 4 if norm == "CONFIRMED" else idx * 2),
                 })
 
         for row in rows:
@@ -1969,7 +1791,6 @@ def register_xenova_routes(
                     "order_code": row.get("order_code"),
                     "status": norm,
                     "queue_position": 0,
-                    "estimated_minutes": 0,
                 })
 
         return {
@@ -1977,7 +1798,5 @@ def register_xenova_routes(
             "active_queue_count": total_active,
             "confirmed_count": confirmed_count,
             "printing_count": printing_count,
-            "rush_hour": total_active >= 5,
-            "estimated_wait_minutes": estimated_wait_minutes,
             "my_active_orders": my_active,
         }

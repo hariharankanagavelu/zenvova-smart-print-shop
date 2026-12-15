@@ -19,19 +19,11 @@ const DEFAULT_RATES = {
     soft_binding: 30,
     spiral_binding: 60,
   },
-  bulk: {
-    threshold_pages: 100,
-    A4: { bw: { single: 1.5, double: 2.0 } },
-    A3: { bw: { single: 0.75, double: 1.0 } },
-  },
 };
 
-function withBulkDefaults(rawRates) {
-  const base = JSON.parse(JSON.stringify(rawRates || DEFAULT_RATES));
-  if (!base.bulk) {
-    base.bulk = JSON.parse(JSON.stringify(DEFAULT_RATES.bulk));
-  }
-  return base;
+function copyRates(rawRates) {
+  const { printing, finishing } = rawRates || DEFAULT_RATES;
+  return structuredClone({ printing, finishing });
 }
 
 export default function ShopkeeperDashboard({ user, onLogout }) {
@@ -105,7 +97,7 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
       setShopOpen(Boolean(shopRes.is_open));
       setShopUpdatedAt(shopRes.updated_at || null);
       if (pricingRes.rates) {
-        const normalizedRates = withBulkDefaults(pricingRes.rates);
+        const normalizedRates = copyRates(pricingRes.rates);
         setRates(normalizedRates);
         setDraftRates(JSON.parse(JSON.stringify(normalizedRates)));
         setPricingUpdatedAt(pricingRes.updated_at || null);
@@ -166,7 +158,7 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
         method: "PUT",
         body: JSON.stringify({ rates: draftRates }),
       });
-      const normalizedResRates = withBulkDefaults(res.rates);
+      const normalizedResRates = copyRates(res.rates);
       setRates(normalizedResRates);
       setDraftRates(JSON.parse(JSON.stringify(normalizedResRates)));
       setPricingUpdatedAt(res.updated_at);
@@ -180,7 +172,7 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
     if (!window.confirm(t("confirmRestoreDefaults"))) return;
     try {
       const res = await apiCall("/pricing/restore-defaults", { method: "POST" });
-      const normalizedResRates = withBulkDefaults(res.rates);
+      const normalizedResRates = copyRates(res.rates);
       setRates(normalizedResRates);
       setDraftRates(JSON.parse(JSON.stringify(normalizedResRates)));
       setPricingUpdatedAt(res.updated_at);
@@ -525,7 +517,7 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
           </button>
 
           {activeTab === "otp" &&
-            (currentStatus === "PRINTED — OUT FOR DELIVERY" || currentStatus === "PRINTING") &&
+            currentStatus === "PRINTED — OUT FOR DELIVERY" &&
             !order.otp_verified_at &&
             isPaid && (
               <div className="xnv-otp-box">
@@ -805,13 +797,6 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
                       {t("doubleSided")}: <strong>{analytics.sides_breakdown?.double || 0}</strong>
                     </p>
                   </div>
-                  <div className="xnv-price-card">
-                    <strong>{t("peakHourLabel")}</strong>
-                    <p style={{ margin: "6px 0 0" }}>
-                      <strong>{analytics.busiest_hour || "—"}</strong> · Active Queue:{" "}
-                      <strong>{(analytics.summary?.confirmed_count || 0) + (analytics.summary?.printing_count || 0)}</strong>
-                    </p>
-                  </div>
                 </div>
 
                 {Array.isArray(analytics.daily_trends) && analytics.daily_trends.length > 0 && (
@@ -1019,70 +1004,6 @@ export default function ShopkeeperDashboard({ user, onLogout }) {
                   </label>
                 </div>
               ))}
-            </div>
-
-            <h3>{t("bulkRateActiveBadge")} (A4 B&amp;W &amp; A3 B&amp;W = Half of A4 Bulk)</h3>
-            <div className="xnv-price-grid">
-              <div className="xnv-price-card">
-                <label>
-                  Threshold Pages (&gt;)
-                  <input
-                    type="number"
-                    min="1"
-                    max="10000"
-                    value={draftRates.bulk?.threshold_pages ?? 100}
-                    onChange={(e) => {
-                      const next = withBulkDefaults(draftRates);
-                      next.bulk.threshold_pages = Number(e.target.value) || 100;
-                      setDraftRates(next);
-                    }}
-                  />
-                </label>
-              </div>
-              <div className="xnv-price-card">
-                <strong>A4 — {t("bw")} (Bulk)</strong>
-                <label>
-                  {t("singleSided")} (₹)
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={draftRates.bulk?.A4?.bw?.single ?? 1.5}
-                    onChange={(e) => {
-                      const next = withBulkDefaults(draftRates);
-                      const v = Number(e.target.value) || 0;
-                      next.bulk.A4.bw.single = e.target.value;
-                      next.bulk.A3.bw.single = Number((v / 2).toFixed(2));
-                      setDraftRates(next);
-                    }}
-                  />
-                </label>
-                <label>
-                  {t("doubleSided")} (₹)
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={draftRates.bulk?.A4?.bw?.double ?? 2.0}
-                    onChange={(e) => {
-                      const next = withBulkDefaults(draftRates);
-                      const v = Number(e.target.value) || 0;
-                      next.bulk.A4.bw.double = e.target.value;
-                      next.bulk.A3.bw.double = Number((v / 2).toFixed(2));
-                      setDraftRates(next);
-                    }}
-                  />
-                </label>
-              </div>
-              <div className="xnv-price-card">
-                <strong>A3 — {t("bw")} (Bulk · 50% of A4)</strong>
-                <p style={{ margin: "6px 0 0", fontSize: "13px" }}>
-                  {t("singleSided")}: <strong>₹{Number(draftRates.bulk?.A3?.bw?.single ?? 0.75).toFixed(2)}</strong>
-                </p>
-                <p style={{ margin: "4px 0 0", fontSize: "13px" }}>
-                  {t("doubleSided")}: <strong>₹{Number(draftRates.bulk?.A3?.bw?.double ?? 1.0).toFixed(2)}</strong>
-                </p>
-              </div>
             </div>
 
             <div className="xnv-row">

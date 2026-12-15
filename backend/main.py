@@ -1,3 +1,4 @@
+from payment_checks import captured_qr_payment, check_checkout_order, qr_creation_error, qr_state
 import hashlib
 import hmac
 import io
@@ -269,7 +270,7 @@ CONVERTED_DIR.mkdir(parents=True, exist_ok=True)
 # DOCUMENT CONFIGURATION
 # --------------------------------------------------
 
-SOFFICE_PATH = (
+SOFFICE_PATH = os.getenv("SOFFICE_PATH") or shutil.which("soffice") or (
     r"C:\Program Files\LibreOffice\program\soffice.exe"
 )
 
@@ -369,7 +370,7 @@ def payment_health():
         "message": "Payment configuration initialized.",
         "razorpay": "configured",
         "supabase": "configured",
-        "mode": "test",
+        "mode": _rzp_mode,
         "qr_table": QR_TABLE,
     }
 
@@ -539,20 +540,9 @@ def calculate_group_price(
     paper_size: str,
     sides: str,
     print_rates: dict | None = None,
-    bulk_rates: dict | None = None,
-    order_total_pages: int | None = None,
 ) -> int:
     source_rates = print_rates or PRINT_RATES
     rates = source_rates[paper_size][mode]
-
-    # Bulk rate applies strictly when total printable order pages exceed threshold (default > 100) and mode is B&W.
-    if mode == "bw" and isinstance(bulk_rates, dict):
-        threshold = int(bulk_rates.get("threshold_pages") or 100)
-        effective_total = order_total_pages if order_total_pages is not None else page_count
-        if effective_total > threshold:
-            bulk_paper_bw = (bulk_rates.get(paper_size) or {}).get("bw")
-            if isinstance(bulk_paper_bw, dict) and "single" in bulk_paper_bw and "double" in bulk_paper_bw:
-                rates = bulk_paper_bw
 
     if sides == "Single-sided":
         return page_count * rates["single"]
@@ -570,8 +560,6 @@ def calculate_document_price(
     record: dict,
     print_rates: dict | None = None,
     finishing_rates: dict | None = None,
-    bulk_rates: dict | None = None,
-    order_total_pages: int | None = None,
 ) -> int:
     paper_size = record["paper_size"]
 
@@ -606,8 +594,6 @@ def calculate_document_price(
                 paper_size,
                 sides,
                 print_rates=print_rates,
-                bulk_rates=bulk_rates,
-                order_total_pages=order_total_pages,
             )
             + calculate_group_price(
                 bw_pages,
@@ -615,8 +601,6 @@ def calculate_document_price(
                 paper_size,
                 sides,
                 print_rates=print_rates,
-                bulk_rates=bulk_rates,
-                order_total_pages=order_total_pages,
             )
         )
 
@@ -633,8 +617,6 @@ def calculate_document_price(
             paper_size,
             sides,
             print_rates=print_rates,
-            bulk_rates=bulk_rates,
-            order_total_pages=order_total_pages,
         )
 
     active_finishing_rates = finishing_rates or FINISHING_RATES
@@ -693,17 +675,13 @@ def calculate_saved_order_total(order_id: str) -> int:
         snapshot = order_meta.get("price_snapshot") if isinstance(order_meta, dict) else None
         snapshot_print_rates = None
         snapshot_finishing_rates = None
-        snapshot_bulk_rates = None
         if isinstance(snapshot, dict):
             if isinstance(snapshot.get("rates_paise"), dict):
                 snapshot_print_rates = snapshot["rates_paise"].get("printing")
                 snapshot_finishing_rates = snapshot["rates_paise"].get("finishing")
-                snapshot_bulk_rates = snapshot["rates_paise"].get("bulk")
             elif isinstance(snapshot.get("rates"), dict):
-                from xenova_routes import rupees_dict_to_paise, extract_bulk_paise
+                from xenova_routes import rupees_dict_to_paise
                 snapshot_print_rates, snapshot_finishing_rates = rupees_dict_to_paise(snapshot["rates"])
-                if isinstance(snapshot["rates"].get("bulk"), dict):
-                    snapshot_bulk_rates = extract_bulk_paise(snapshot["rates"])
 
         response = (
             supabase_admin
@@ -721,12 +699,6 @@ def calculate_saved_order_total(order_id: str) -> int:
                 detail="No documents were found for this order."
             )
 
-        order_total_pages = sum(
-            int(r.get("page_count") or 0) * int(r.get("copies") or 1)
-            for r in records
-            if not isinstance(r.get("page_count"), bool) and isinstance(r.get("page_count"), int)
-            and not isinstance(r.get("copies"), bool) and isinstance(r.get("copies"), int)
-        )
         total_amount_paise = 0
 
         for record in records:
@@ -837,8 +809,6 @@ def calculate_saved_order_total(order_id: str) -> int:
                 record,
                 print_rates=snapshot_print_rates,
                 finishing_rates=snapshot_finishing_rates,
-                bulk_rates=snapshot_bulk_rates,
-                order_total_pages=order_total_pages,
             )
 
         if total_amount_paise <= 0:
@@ -900,53 +870,18 @@ def update_qr_status(qr_record_id: str, status: str):
 
 def close_razorpay_qr(qr_id: str):
     try:
-        razorpay_client.qrcode.close(qr_id)
+        result = razorpay_client.qrcode.close(qr_id)
     except Exception:
-        # Fetch the QR to check whether it is already closed.
-        try:
-            qr = razorpay_client.qrcode.fetch(qr_id)
-            if qr.get("status") == "active":
-                raise
-        except Exception:
-            raise
+        result = razorpay_client.qrcode.fetch(qr_id)
+    if int(result.get("payments_amount_received") or 0):
+        raise HTTPException(409, "QR payment received. Verify before switching methods.")
+    if qr_state(result) not in ("closed", "expired", "cancelled"):
+        raise HTTPException(502, "QR closure has not been confirmed.")
 
 
 # --------------------------------------------------
 # STUDENT WALLET - SIMULATION MODE
 # --------------------------------------------------
-
-WALLET_SIMULATION_MODE = (
-    os.getenv("WALLET_SIMULATION_MODE", "false").lower() == "true"
-)
-
-
-class WalletTopupRequest(BaseModel):
-    amount_paise: int
-    idempotency_key: str
-
-
-@app.get("/wallet")
-def get_wallet(user=Depends(get_authenticated_student)):
-    student_id = str(user.id)
-
-    try:
-        result = supabase_admin.rpc(
-            "wallet_get_or_create",
-            {"p_student_id": student_id}
-        ).execute()
-
-        return {
-            "success": True,
-            "simulation_mode": WALLET_SIMULATION_MODE,
-            "wallet": result.data
-        }
-
-    except Exception:
-        raise HTTPException(
-            status_code=500,
-            detail="Unable to retrieve wallet."
-        )
-
 
 @app.get("/wallet/transactions")
 def get_wallet_transactions(
@@ -1046,47 +981,6 @@ def get_authenticated_test_admin(user=Depends(get_authenticated_user)):
             detail="Test/admin authorization is required for simulated wallet top-ups."
         )
     return user
-
-
-@app.post("/wallet/simulated-topup")
-def simulated_wallet_topup(
-    request: WalletTopupRequest,
-    user=Depends(get_authenticated_test_admin)
-):
-    if not WALLET_SIMULATION_MODE:
-        raise HTTPException(
-            status_code=403,
-            detail="Wallet simulation mode is disabled."
-        )
-
-    if request.amount_paise < 100 or request.amount_paise > 1000000:
-        raise HTTPException(
-            status_code=400,
-            detail="Enter a simulated amount between ₹1 and ₹10,000."
-        )
-
-    try:
-        result = supabase_admin.rpc(
-            "wallet_credit_simulated",
-            {
-                "p_student_id": str(user.id),
-                "p_amount_paise": request.amount_paise,
-                "p_idempotency_key": request.idempotency_key,
-                "p_description": "Simulated test wallet top-up"
-            }
-        ).execute()
-
-        return {
-            "success": True,
-            "simulation_mode": True,
-            "result": result.data
-        }
-
-    except Exception:
-        raise HTTPException(
-            status_code=400,
-            detail="Simulated wallet top-up could not be completed."
-        )
 
 
 def generate_and_store_collection_otp(order_id: str, student_id: str) -> str | None:
@@ -1421,6 +1315,9 @@ def verify_order_collection_otp(
         _audit_otp_attempt(shopkeeper_id, order_id, "already_used")
         raise HTTPException(status_code=409, detail="Order collection OTP has already been used.")
 
+    from xenova_routes import normalize_order_status
+    if normalize_order_status(order.get("status")) != "PRINTED — OUT FOR DELIVERY":
+        raise HTTPException(409, "The order must be ready for delivery before collection.")
     saved_hash = order.get("otp_hash")
     saved_salt = order.get("otp_salt")
     if not saved_hash or not saved_salt:
@@ -1428,11 +1325,12 @@ def verify_order_collection_otp(
         raise HTTPException(status_code=400, detail="No collection OTP found for this order.")
 
     expires_at = order.get("otp_expires_at")
-    if expires_at:
-        expires_dt = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
-        if now_dt > expires_dt:
-            _audit_otp_attempt(shopkeeper_id, order_id, "expired")
-            raise HTTPException(status_code=400, detail="Collection OTP has expired.")
+    if not expires_at:
+        raise HTTPException(400, "Regenerate the collection OTP.")
+    expires_dt = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
+    if now_dt >= expires_dt:
+        _audit_otp_attempt(shopkeeper_id, order_id, "expired")
+        raise HTTPException(status_code=400, detail="Collection OTP has expired.")
 
     attempts = int(order.get("otp_attempts") or 0)
     max_attempts = int(order.get("otp_max_attempts") or 5)
@@ -1522,6 +1420,7 @@ def create_payment_order(
                 existing_razorpay_order_id
             )
 
+            check_checkout_order(existing_payment_order, amount_paise)
             if (
                 int(existing_payment_order.get("amount", -1)) != amount_paise
                 or existing_payment_order.get("currency") != "INR"
@@ -1547,8 +1446,7 @@ def create_payment_order(
             print(
                 "[PAYMENT] Existing Razorpay order fetch failed:",
                 type(error).__name__,
-                str(error),
-                flush=True,
+                    flush=True,
             )
             raise HTTPException(
                 status_code=502,
@@ -1574,15 +1472,14 @@ def create_payment_order(
         )
         razorpay_order = razorpay_client.order.create(razorpay_payload)
 
-        if not isinstance(razorpay_order, dict) or not razorpay_order.get("id"):
-            raise RuntimeError("Razorpay response did not contain an order ID.")
-
-        razorpay_order_id = razorpay_order["id"]
+        razorpay_order_id = check_checkout_order(razorpay_order, amount_paise)
         print(
             f"[PAYMENT] Razorpay order created: {razorpay_order_id}",
             flush=True,
         )
 
+    except HTTPException:
+        raise
     except Exception as error:
         err_msg = str(error)
         err_lower = err_msg.lower()
@@ -1597,7 +1494,6 @@ def create_payment_order(
             f"type={type(error).__name__}",
             f"category={category}",
             f"mode={_rzp_mode}",
-            f"detail={err_msg}",
             flush=True,
         )
         raise HTTPException(
@@ -1620,6 +1516,7 @@ def create_payment_order(
             .eq("id", request.order_id)
             .eq("student_id", student_id)
             .eq("status", "draft")
+            .is_("razorpay_order_id", "null")
             .execute()
         )
 
@@ -1639,7 +1536,6 @@ def create_payment_order(
         print(
             "[PAYMENT] SUPABASE ORDER UPDATE FAILED:",
             type(error).__name__,
-            str(error),
             flush=True,
         )
         raise HTTPException(
@@ -1825,11 +1721,8 @@ def create_qr_payment(
             },
         })
 
-    except Exception:
-        raise HTTPException(
-            status_code=502,
-            detail="Unable to create a Razorpay QR code."
-        )
+    except Exception as exc:
+        raise qr_creation_error(exc) from exc
 
     qr_id = qr.get("id")
     image_url = qr.get("image_url")
@@ -2030,7 +1923,7 @@ def check_qr_payment(
 
     try:
         qr = razorpay_client.qrcode.fetch(qr_id)
-        qr_status = str(qr.get("status", "active")).lower()
+        qr_status = qr_state(qr)
         expected_amount = int(qr_record.get("amount_paise", 0))
         received_amount = int(qr.get("payments_amount_received", 0) or 0)
 
@@ -2055,27 +1948,7 @@ def check_qr_payment(
 
     # Verify each candidate payment directly with Razorpay. Never trust a
     # payment ID or paid flag supplied by the browser.
-    verified_payment = None
-    for listed_payment in payments:
-        payment_id = listed_payment.get("id") if isinstance(listed_payment, dict) else None
-        if not payment_id:
-            continue
-
-        try:
-            payment = razorpay_client.payment.fetch(payment_id)
-        except Exception:
-            # A temporary provider lookup failure should not mark the order paid.
-            continue
-
-        if (
-            payment.get("status") == "captured"
-            and payment.get("currency") == "INR"
-            and int(payment.get("amount", -1)) == expected_amount
-            and payment.get("qr_code_id") == qr_id
-        ):
-            verified_payment = payment
-            break
-
+    verified_payment = captured_qr_payment(razorpay_client, qr_id, payments, expected_amount, received_amount)
     if verified_payment:
         payment_id = verified_payment["id"]
         verified_at = datetime.now(timezone.utc).isoformat()
@@ -2236,7 +2109,7 @@ def verify_payment(
 
     try:
         razorpay_client.utility.verify_payment_signature({
-            "razorpay_order_id": request.razorpay_order_id,
+            "razorpay_order_id": saved_razorpay_order_id,
             "razorpay_payment_id": request.razorpay_payment_id,
             "razorpay_signature": request.razorpay_signature,
         })
@@ -2258,7 +2131,7 @@ def verify_payment(
             detail="Unable to retrieve payment details from Razorpay."
         )
 
-    if payment.get("order_id") != saved_razorpay_order_id:
+    if payment.get("id") != request.razorpay_payment_id or payment.get("order_id") != saved_razorpay_order_id:
         raise HTTPException(
             status_code=400,
             detail="Payment belongs to a different order."
@@ -2410,7 +2283,7 @@ async def create_order(
     created_order_id = None
 
     try:
-        from xenova_routes import is_shop_open_safe, get_active_pricing_data, rupees_dict_to_paise, extract_bulk_paise
+        from xenova_routes import is_shop_open_safe, get_active_pricing_data, rupees_dict_to_paise
         if not is_shop_open_safe(supabase_admin):
             raise HTTPException(
                 status_code=403,
@@ -2729,21 +2602,16 @@ async def create_order(
 
         active_pricing = get_active_pricing_data(supabase_admin)
         active_print_paise, active_finishing_paise = rupees_dict_to_paise(active_pricing["rates"])
-        active_bulk_paise = extract_bulk_paise(active_pricing["rates"])
         total_order_printable_pages = sum(
             r["page_count"] * r["copies"]
             for r in file_records
         )
-        bulk_threshold = int(active_bulk_paise.get("threshold_pages") or 100)
-        bulk_applied = total_order_printable_pages > bulk_threshold
 
         total_amount_paise = sum(
             calculate_document_price(
                 record,
                 print_rates=active_print_paise,
                 finishing_rates=active_finishing_paise,
-                bulk_rates=active_bulk_paise,
-                order_total_pages=total_order_printable_pages,
             )
             for record in file_records
         )
@@ -2754,10 +2622,7 @@ async def create_order(
             "rates_paise": {
                 "printing": active_print_paise,
                 "finishing": active_finishing_paise,
-                "bulk": active_bulk_paise,
             },
-            "bulk_applied": bulk_applied,
-            "bulk_threshold_pages": bulk_threshold,
             "total_printable_pages": total_order_printable_pages,
             "document_options": [
                 {
@@ -3248,7 +3113,6 @@ register_xenova_routes(
     get_authenticated_student=get_authenticated_student,
     get_authenticated_shopkeeper=get_authenticated_shopkeeper,
     get_authenticated_test_admin=get_authenticated_test_admin,
-    is_shopkeeper_user=is_shopkeeper_user,
     get_student_order=get_student_order,
     safe_generate_collection_otp=safe_generate_collection_otp,
     calculate_saved_order_total=calculate_saved_order_total,
